@@ -1,0 +1,24 @@
+name: Design feedback
+description: Something in the design is wrong, unclear or missing a case.
+labels: ["design"]
+body:
+  - type: input
+    id: section
+    attributes:
+      label: Which part
+      description: The section of docs/design.md, the roadmap milestone or the decision record.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing
+      description: Describe the situation it does not handle. A real example helps more than a general remark.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would do instead
+    validations:
+      required: false
