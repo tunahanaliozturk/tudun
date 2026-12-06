@@ -78,6 +78,15 @@ Anything a tool can measure is a gate and runs as a command. The reviewing model
 
 A [tudun](https://en.wikipedia.org/wiki/Tudun) was a title in the Turkic khaganates: the khagan's representative in a subject territory, who looked after affairs there and answered to the court. The tool does the same job on a smaller scale. It watches the work and reports; the decision stays with you. The logo is a diamond with one corner missing, and the dot in the gap is the person who approves.
 
+## Documentation
+
+| If you want to know | Read |
+|---------------------|------|
+| What each feature has to do, with examples | [docs/requirements/](docs/requirements/README.md) |
+| How the parts fit together | [docs/design.md](docs/design.md) |
+| Why a choice was made | [docs/adr/](docs/adr/README.md) |
+| What gets built when | [ROADMAP.md](ROADMAP.md) |
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports go through [SECURITY.md](SECURITY.md).

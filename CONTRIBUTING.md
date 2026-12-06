@@ -28,6 +28,12 @@ These apply once there is code:
 - No new dependency for something a few lines can do. A new dependency is named in the pull request with its licence.
 - Nothing in the code may merge a pull request, read a credential store or log a secret. See [ADR 0003](docs/adr/0003-never-merge.md).
 
+## Documents are part of the work
+
+- A change in behaviour updates the matching file in [docs/requirements/](docs/requirements/README.md) in the same pull request, and names the requirement IDs it touches.
+- A choice that would be expensive to change later gets a record in [docs/adr/](docs/adr/README.md).
+- Write for a reader who was not in the conversation. Short sentences, a concrete example, and no term used before it is explained.
+
 ## Commits
 
 Short imperative subject, a body when the reason is not obvious. Sign-off is not required.

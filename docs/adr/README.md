@@ -1,0 +1,24 @@
+# Decision records
+
+A decision record is a short note written when a choice is made that would be expensive to change later. It says what was chosen, why, what was turned down, and what the choice costs. Read them when you wonder "why is it built this way?", and before you propose changing one of these choices.
+
+| # | Decision | Status |
+|---|----------|--------|
+| [0001](0001-typescript.md) | tudun is written in TypeScript | accepted |
+| [0002](0002-local-cli-driving-installed-tools.md) | A local command-line tool that drives installed agent tools | accepted |
+| [0003](0003-never-merge.md) | tudun never merges | accepted |
+
+## Writing one
+
+Copy [the template](template.md) to the next number. Keep it to one page. A good record can be understood by someone who was not in the conversation.
+
+- **One decision per record.**
+- **Name what you rejected.** A record with no rejected option is a description, not a decision.
+- **State the cost.** Every choice has one. If you cannot name it, you have not finished thinking.
+- **Do not edit an accepted record to change its decision.** Write a new one that replaces it, and mark the old one *superseded by NNNN*.
+
+## Status values
+
+- *proposed*: under discussion.
+- *accepted*: in force.
+- *superseded by NNNN*: replaced, kept for history.

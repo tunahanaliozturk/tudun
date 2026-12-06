@@ -2,6 +2,8 @@
 
 Status: **draft**. Nothing here is built. Parts marked *open* are not decided.
 
+This document explains how the parts fit together. What each part has to do, with examples, is in [requirements/](requirements/README.md).
+
 ## Intent
 
 People who use coding agents end up doing the same supervision by hand: deciding whether a ticket is clear enough, pointing the agent at the standards, checking the result, asking for a second opinion, opening the pull request. tudun does that supervision as a fixed process, on the user's own machine, and leaves the one decision that matters, the merge, with a person.
