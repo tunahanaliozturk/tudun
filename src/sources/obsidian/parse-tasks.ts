@@ -20,7 +20,7 @@ const openTaskPattern = /^(\s*)[-*+] \[ \] (.*)$/;
 const fencePattern = /^\s*(`{3,}|~{3,})/;
 // These patterns run over text a stranger wrote (S-1). Each part can match in
 // one way only, so a long line with no closing bracket is still read quickly.
-const repositoryFieldPattern = /\[repository::[ \t]*([^\]\s]*)[ \t]*\]/;
+const repositoryFieldPattern = /\[repository::[ \t]*([^\]\s]+)[ \t]*\]/;
 const blockIdPattern = /\s\^([A-Za-z0-9-]+)\s*$/;
 /** A whole link, capturing its target and, when it has one, the words shown in its place. */
 const wikilinkTextPattern = /\[\[([^\][|]*)(?:\|([^\][]*))?\]\]/g;
