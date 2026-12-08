@@ -1,0 +1,43 @@
+{
+  "name": "tudun",
+  "version": "0.0.0",
+  "description": "A local software factory: reads work items, checks they are clear, hands them to coding agents, and never merges.",
+  "license": "Apache-2.0",
+  "author": "Tunahan Ali Ozturk",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tunahanaliozturk/tudun.git"
+  },
+  "type": "module",
+  "bin": {
+    "tudun": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "templates"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "format": "prettier --write .",
+    "check:format": "prettier --check .",
+    "check:lint": "eslint --max-warnings 0 .",
+    "check:types": "tsc --noEmit",
+    "check:forbidden": "node tools/check-forbidden-calls.mjs",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "check": "npm run check:format && npm run check:lint && npm run check:types && npm test && npm run check:forbidden"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.0",
+    "typescript-eslint": "^8.75.0"
+  }
+}
