@@ -193,16 +193,20 @@ describe('parseTasks', () => {
 
   // S-1: these inputs took seconds to minutes before the patterns were tightened.
   it('reads a long line of unclosed brackets quickly', () => {
-    const unclosedLinks = `- [ ] #tudun ${'[['.repeat(20_000)}`;
-    const unclosedField = `- [ ] #tudun [repository::${' '.repeat(20_000)}`;
+    // The input is large enough that a pattern which backtracks takes minutes,
+    // and one which does not takes milliseconds. The limit sits far from both,
+    // so this is the one test that reads the clock (Q-7) and still cannot flake.
+    const length = 200_000;
+    const unclosedLinks = `- [ ] #tudun ${'[['.repeat(length)}`;
+    const unclosedField = `- [ ] #tudun [repository::${' '.repeat(length)}`;
     const started = performance.now();
 
     parseTasks(
-      `${unclosedLinks}\n${unclosedField}\n    [repository::${' '.repeat(20_000)}`,
+      `${unclosedLinks}\n${unclosedField}\n    [repository::${' '.repeat(length)}`,
       'tudun',
     );
 
-    assert.ok(performance.now() - started < 1000);
+    assert.ok(performance.now() - started < 5000);
   });
 
   it('reads a body of very many lines', () => {
