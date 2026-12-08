@@ -9,7 +9,8 @@ const maximumLineLength = 200;
  */
 export function toPrintableLine(untrustedText: string): string {
   const withoutControlCharacters = redactSecrets(untrustedText)
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
+    // Cc: control characters. Cf: invisible format characters, which include the ones that reverse text direction.
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ')
     .trim();
   if (withoutControlCharacters.length <= maximumLineLength) {
     return withoutControlCharacters;

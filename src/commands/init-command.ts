@@ -39,14 +39,15 @@ export async function runInitCommand(
 }
 
 function describeOutcome(outcome: FileOutcome): string {
+  const path = toPrintableLine(outcome.path);
   switch (outcome.kind) {
     case 'created':
-      return `  created       ${outcome.path}`;
+      return `  created       ${path}`;
     case 'wouldCreate':
-      return `  would create  ${outcome.path}`;
+      return `  would create  ${path}`;
     case 'leftAlone':
-      return `  left alone    ${outcome.path} (it already exists)`;
+      return `  left alone    ${path} (it already exists)`;
     case 'failed':
-      return `  failed        ${outcome.path}: ${toPrintableLine(outcome.reason)}`;
+      return `  failed        ${path}: ${toPrintableLine(outcome.reason)}`;
   }
 }

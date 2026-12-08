@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { configurationPath } from '../core/configuration.ts';
 import type { Configuration } from '../core/configuration.ts';
+import { toPrintableLine } from '../core/printable.ts';
 import { readConfiguration } from '../core/read-configuration.ts';
 
 export type LoadedConfiguration =
@@ -35,10 +36,11 @@ export async function loadConfiguration(repositoryDirectory: string): Promise<Lo
   }
   return {
     kind: 'invalid',
+    // A message can repeat a key or a value from the file, so it is made safe to print.
     messages: result.problems.map((problem) =>
       problem.line === undefined
-        ? `${configurationPath}: ${problem.message}`
-        : `${configurationPath}: line ${String(problem.line)}: ${problem.message}`,
+        ? `${configurationPath}: ${toPrintableLine(problem.message)}`
+        : `${configurationPath}: line ${String(problem.line)}: ${toPrintableLine(problem.message)}`,
     ),
   };
 }
