@@ -21,7 +21,7 @@
 
 Coding agents are good at writing code and bad at knowing when a ticket is too thin to act on. tudun puts a process around them: a ticket has to pass a quality check before any agent sees it, a second model reviews what the first one wrote, your own tests and scanners have to pass, and a person approves every pull request. Who approved, who refused and why are written down.
 
-> **Status:** nothing is built yet. This repository holds the design, the requirements and the roadmap, and there is no release. See [ROADMAP.md](ROADMAP.md).
+> **Status:** early. The first milestone is built: tudun reads its configuration, lists the work items you marked in an Obsidian vault and in GitHub issues, and sets up the standards files. It does not start an agent yet, and there is no release. See [ROADMAP.md](ROADMAP.md).
 
 ## Contents
 
@@ -135,6 +135,7 @@ Anything a tool can measure is a gate and runs as a command. The reviewing model
 |---------------------|------|
 | What each feature has to do, with examples | [docs/requirements/](docs/requirements/README.md) |
 | How the parts fit together | [docs/design.md](docs/design.md) |
+| Every setting and its default | [docs/configuration.md](docs/configuration.md) |
 | Why a choice was made | [docs/adr/](docs/adr/README.md) |
 | How code is written here | [docs/standards/](docs/standards/code.md) |
 | What gets built when | [ROADMAP.md](ROADMAP.md) |

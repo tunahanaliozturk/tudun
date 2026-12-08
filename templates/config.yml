@@ -1,0 +1,37 @@
+# tudun configuration. Everything below is commented out except the two safe
+# defaults at the end. Remove the leading "# " from a setting to use it.
+#
+# Secrets never go in this file. Use environment variables.
+
+# sources:
+#   Where work items are read from. Default: no source, so nothing is read.
+#   obsidian:
+#     vault: path/to/vault        # no default; a relative path starts at the repository root
+#     tag: tudun                  # default: tudun
+#   github:
+#     repositories: [owner/name]  # no default
+#     label: tudun                # default: tudun
+
+# default_repository: owner/name
+#   Used for a work item that names no repository. Default: none.
+
+# roles:
+#   Which agent tool does which job. Default: none set.
+#   triage: { runner: claude }                  # runner: claude, codex or copilot
+#   developer: { runner: claude, model: name }  # model is optional; default: the tool's own
+#   reviewer: { runner: codex }
+
+# standards:
+#   Where the standards documents live. The defaults are shown.
+#   index: AGENTS.md
+#   architecture: docs/architecture.md
+#   decisions: docs/adr
+#   code: docs/standards/code.md
+#   security: docs/standards/security.md
+#   quality: docs/standards/quality.md
+
+# output: pr or notify. Default: pr.
+output: pr
+
+# plan_approval: always, risky or never. Default: always.
+plan_approval: always

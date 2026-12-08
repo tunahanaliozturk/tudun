@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { parseTasks } from './parse-tasks.ts';
+
+describe('parseTasks', () => {
+  // SRC-2, SRC-10
+  it('lists the tagged open tasks of a note and no others', () => {
+    const note = [
+      '- [ ] Write the release notes',
+      '- [ ] Fix the login redirect #tudun',
+      '- [ ] Buy milk #home',
+      '- [ ] Add rate limiting #tudun',
+      '- [ ] Call the bank',
+    ].join('\n');
+
+    const titles = parseTasks(note, 'tudun').map((task) => task.title);
+
+    assert.deepEqual(titles, ['Fix the login redirect', 'Add rate limiting']);
+  });
+
+  it('accepts the dash, star and plus list markers', () => {
+    const note = ['- [ ] one #tudun', '* [ ] two #tudun', '+ [ ] three #tudun'].join('\n');
+
+    const titles = parseTasks(note, 'tudun').map((task) => task.title);
+
+    assert.deepEqual(titles, ['one', 'two', 'three']);
+  });
+
+  it('ignores checked tasks and tasks in any other state', () => {
+    const note = ['- [x] done #tudun', '- [X] also done #tudun', '- [-] dropped #tudun'].join('\n');
+
+    assert.deepEqual(parseTasks(note, 'tudun'), []);
+  });
+
+  it('matches the tag as a whole tag, ignoring case', () => {
+    const note = [
+      '- [ ] longer tag #tudunx',
+      '- [ ] nested tag #tudun/sub',
+      '- [ ] dashed tag #tudun-later',
+      '- [ ] upper case tag #Tudun',
+    ].join('\n');
+
+    const titles = parseTasks(note, 'tudun').map((task) => task.title);
+
+    assert.deepEqual(titles, ['upper case tag']);
+  });
+
+  it('takes the indented lines beneath a task as its body without their indentation', () => {
+    const note = [
+      '- [ ] Fix the login redirect #tudun',
+      '    After login the user lands on /home.',
+      '',
+      '    It should return to the page they asked for.',
+      '',
+      '- [ ] Another task',
+    ].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.equal(
+      task?.body,
+      'After login the user lands on /home.\n\nIt should return to the page they asked for.',
+    );
+  });
+
+  it('gives a task with nothing beneath it an empty body', () => {
+    const [task] = parseTasks('- [ ] Alone #tudun\n- [ ] Next', 'tudun');
+
+    assert.equal(task?.body, '');
+  });
+
+  it('keeps an untagged task nested under a tagged task as part of its body', () => {
+    const note = [
+      '- [ ] Build the importer #tudun',
+      '  - [ ] read the file',
+      '  - [ ] check the header',
+    ].join('\n');
+
+    const tasks = parseTasks(note, 'tudun');
+
+    assert.deepEqual(
+      tasks.map((task) => task.body),
+      ['- [ ] read the file\n- [ ] check the header'],
+    );
+  });
+
+  it('does not pick up an untagged task nested under a tagged one as a task', () => {
+    const note = ['- [ ] Parent #tudun', '  - [ ] child'].join('\n');
+
+    assert.equal(parseTasks(note, 'tudun').length, 1);
+  });
+
+  it('reads the repository from an inline field on the task line and removes it from the title', () => {
+    const [task] = parseTasks('- [ ] Fix it [repository:: acme/api] #tudun', 'tudun');
+
+    assert.equal(task?.repository, 'acme/api');
+    assert.equal(task.title, 'Fix it');
+  });
+
+  it('reads the repository from an inline field in the body and removes it from the body', () => {
+    const note = ['- [ ] Fix it #tudun', '  [repository:: acme/web]', '  Details here.'].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.equal(task?.repository, 'acme/web');
+    assert.equal(task.body, 'Details here.');
+  });
+
+  it('leaves the repository out when the task names none', () => {
+    const [task] = parseTasks('- [ ] Fix it #tudun', 'tudun');
+
+    assert.equal(task !== undefined && 'repository' in task, false);
+  });
+
+  it('reads a trailing block id and removes it from the title', () => {
+    const [task] = parseTasks('- [ ] Fix it #tudun ^abc123', 'tudun');
+
+    assert.equal(task?.blockId, 'abc123');
+    assert.equal(task.title, 'Fix it');
+  });
+
+  it('reads the target of a wikilink with an alias or heading', () => {
+    const note = [
+      '- [ ] Do [[Login plan|the plan]] #tudun',
+      '- [ ] Do [[Billing plan#Scope]] #tudun',
+      '- [ ] Do nothing linked #tudun',
+    ].join('\n');
+
+    const linkedNotes = parseTasks(note, 'tudun').map((task) => task.linkedNote);
+
+    assert.deepEqual(linkedNotes, ['Login plan', 'Billing plan', undefined]);
+  });
+
+  it('turns the other tags on the task line into labels', () => {
+    const [task] = parseTasks('- [ ] Fix it #bug #tudun #area/auth', 'tudun');
+
+    assert.deepEqual(task?.labels, ['bug', 'area/auth']);
+  });
+
+  it('never treats a task inside a fenced code block as a task', () => {
+    const note = [
+      '```md',
+      '- [ ] in backticks #tudun',
+      '```',
+      '~~~',
+      '- [ ] in tildes #tudun',
+      '~~~',
+      '- [ ] real one #tudun',
+    ].join('\n');
+
+    const titles = parseTasks(note, 'tudun').map((task) => task.title);
+
+    assert.deepEqual(titles, ['real one']);
+  });
+
+  it('handles Windows line endings', () => {
+    const note = '- [ ] Fix it #tudun\r\n    First line\r\n    Second line\r\n- [ ] Other\r\n';
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.equal(task?.title, 'Fix it');
+    assert.equal(task.body, 'First line\nSecond line');
+  });
+
+  it('reports the one-based line of each task', () => {
+    const note = ['# Plan', '', '- [ ] first #tudun', '- [ ] skipped', '- [ ] second #tudun'].join(
+      '\n',
+    );
+
+    const lines = parseTasks(note, 'tudun').map((task) => task.line);
+
+    assert.deepEqual(lines, [3, 5]);
+  });
+});

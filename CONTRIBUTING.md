@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for looking. tudun is at the design stage: there is no code yet, so the most useful contributions right now are about the design.
+Thanks for looking. tudun is early: the first milestone is built and the rest is designed. Contributions to the design are as useful as code.
 
 ## What helps most today
 
@@ -19,9 +19,18 @@ Open an issue first for anything larger than a typo. Say what problem you have, 
 - Documentation is written in plain English, in full sentences, without marketing.
 - Every claim about behaviour or performance names the test or the measurement behind it.
 
-## Code standards (from M1 on)
+## Working on the code
 
-These apply once there is code:
+You need Node 24 or later.
+
+```
+npm ci
+npm run check     # formatting, lint, types, tests, and the search for merge calls
+npm test          # the tests alone
+node src/cli.ts --help
+```
+
+`npm run check` is what CI runs, on Windows, macOS and Linux. The standards are in [docs/standards/](docs/standards/code.md); in short:
 
 - TypeScript with strict settings. Compiler and lint warnings fail the build.
 - A change in behaviour comes with a test that fails without it.
