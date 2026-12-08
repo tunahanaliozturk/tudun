@@ -23,8 +23,41 @@ Coding agents are good at writing code and bad at knowing when a ticket is too t
 
 > **Status:** early. The first milestone is built: tudun reads its configuration, lists the work items you marked in an Obsidian vault and in GitHub issues, and sets up the standards files. It does not start an agent yet, and there is no release. See [ROADMAP.md](ROADMAP.md).
 
+## Try what is built
+
+You need Node 24 or later. There is no release yet, so run it from a clone:
+
+```
+git clone https://github.com/tunahanaliozturk/tudun
+cd tudun && npm ci && npm run build
+```
+
+Then, in the root of a repository of your own:
+
+```
+node /path/to/tudun/dist/cli.js init            # writes the standards skeleton, overwrites nothing
+node /path/to/tudun/dist/cli.js run --dry-run   # lists what it would pick up, writes nothing
+```
+
+Name a source in `.tudun/config.yml` first; [docs/configuration.md](docs/configuration.md) shows how. With an Obsidian vault holding five tasks, two of them marked `#tudun`, the dry run prints:
+
+```
+Dry run: nothing was written and nothing was started.
+
+Would pick up 1 work item:
+  obsidian  Today.md#ec86375c
+    Fix the login redirect #bug
+    lands in: acme/shop
+
+Incomplete, would be left alone (1):
+  obsidian  Today.md#5946cb1f
+    Health endpoint
+    It names no target repository. Name one on the work item, or set `default_repository` in .tudun/config.yml.
+```
+
 ## Contents
 
+- [Try what is built](#try-what-is-built)
 - [The pipeline, step by step](#the-pipeline-step-by-step)
 - [A thin ticket never reaches an agent](#a-thin-ticket-never-reaches-an-agent)
 - [You choose the model for each job](#you-choose-the-model-for-each-job)

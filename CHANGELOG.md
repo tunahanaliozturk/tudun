@@ -12,6 +12,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - GitHub source: open issues carrying your label, read through the `gh` command-line tool. tudun holds no token.
 - `.tudun/config.yml` is checked before every command. A misspelled key is reported with its line and the nearest known key, and a value that looks like a secret stops the command. Settings and defaults are in `docs/configuration.md`.
 - Decision records 0004 (Node runs the TypeScript and the tests) and 0005 (GitHub through `gh`).
+- A target repository that is not written `owner/name` is reported as incomplete, on a work item and in the configuration.
+- tudun starts `gh` only from an absolute directory of the `PATH`, never from the repository it is working in.
 - CI on Windows, macOS and Linux.
 
 - Design document, roadmap and the first three decision records.

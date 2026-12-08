@@ -201,6 +201,17 @@ describe('createGithubSource', () => {
   });
 
   // SRC-7
+  // C-22
+  it('reports gh being stopped with the reason, and does not say to install it', async () => {
+    const gh = fakeGh({ kind: 'stopped', reason: 'it wrote more output than tudun accepts' });
+
+    const reading = await createGithubSource(configuration, gh.runCommand).readWorkItems();
+
+    assert.equal(reading.kind, 'unreachable');
+    assert.match(JSON.stringify(reading), /wrote more output/);
+    assert.doesNotMatch(JSON.stringify(reading), /Install GitHub CLI/);
+  });
+
   it('reports a time-out naming the repository and the limit', async () => {
     const gh = fakeGh({ kind: 'timedOut' });
 

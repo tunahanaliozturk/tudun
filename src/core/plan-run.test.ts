@@ -59,6 +59,17 @@ describe('planRun', () => {
     assert.match(incomplete.reason, /default_repository/);
   });
 
+  // SRC-14, S-1
+  it('reports a work item whose repository is not written owner/name as incomplete', () => {
+    const plan = planRun(
+      [read('obsidian', [workItem({ repository: '../../evil --force' })])],
+      'acme/default',
+    );
+
+    assert.deepEqual(plan.workItems, []);
+    assert.match(plan.incomplete[0]?.reason ?? '', /owner\/name/);
+  });
+
   // SRC-7
   it('still picks up items from one source when another cannot be reached', () => {
     const readings: SourceReading[] = [

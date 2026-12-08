@@ -23,6 +23,12 @@ export const githubCommandEnvironmentNames: readonly string[] = [
   'HTTPS_PROXY',
   'HTTP_PROXY',
   'NO_PROXY',
+  // Linux and macOS often set the proxy in lower case, and a company's own certificates here.
+  'https_proxy',
+  'http_proxy',
+  'no_proxy',
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR',
 ];
 
 const timeoutMilliseconds = 30_000;
@@ -88,6 +94,12 @@ export function createGithubSource(
         kind: 'failed',
         reason:
           'The gh command could not be started. Install GitHub CLI, then run "gh auth login" to sign in.',
+      };
+    }
+    if (result.kind === 'stopped') {
+      return {
+        kind: 'failed',
+        reason: `gh was stopped while listing issues for ${repository}: ${result.reason}. Narrow the label so fewer issues carry it, then try again.`,
       };
     }
     if (result.kind === 'timedOut') {

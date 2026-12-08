@@ -9,6 +9,7 @@ import {
   roleNames,
   runnerNames,
 } from './configuration.ts';
+import { isRepositoryName } from './repository-name.ts';
 import type {
   Configuration,
   GithubConfiguration,
@@ -53,7 +54,6 @@ const standardsNames = [
   'quality',
 ] as const satisfies readonly (keyof StandardsPaths)[];
 
-const repositoryPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const absolutePathPattern = /^(?:[A-Za-z]:|[\\/])/;
 const longestTypoDistance = 2;
 
@@ -114,7 +114,8 @@ function readTopLevel(context: Context, root: unknown): Configuration | undefine
   }
 
   const defaultRepositoryEntry = entries.get('default_repository');
-  const defaultRepository = defaultRepositoryEntry && readText(context, defaultRepositoryEntry);
+  const defaultRepository =
+    defaultRepositoryEntry && readRepositoryName(context, defaultRepositoryEntry);
 
   return {
     sources: readSources(context, entries.get('sources')) ?? defaultConfiguration.sources,
@@ -239,7 +240,7 @@ function readRepositories(context: Context, entry: Entry): readonly string[] | u
 
   const repositories: string[] = [];
   for (const item of node.items) {
-    if (isScalar(item) && typeof item.value === 'string' && repositoryPattern.test(item.value)) {
+    if (isScalar(item) && typeof item.value === 'string' && isRepositoryName(item.value)) {
       repositories.push(item.value);
     } else {
       reportAtNode(
@@ -425,6 +426,19 @@ function editDistance(first: string, second: string): number {
     previousRow = currentRow;
   }
   return previousRow[second.length] ?? 0;
+}
+
+function readRepositoryName(context: Context, entry: Entry): string | undefined {
+  const text = readText(context, entry);
+  if (text === undefined || isRepositoryName(text)) {
+    return text;
+  }
+  reportValue(
+    context,
+    entry,
+    `"${entry.path}" must be written owner/name, for example "octocat/hello-world".`,
+  );
+  return undefined;
 }
 
 function readText(context: Context, entry: Entry): string | undefined {

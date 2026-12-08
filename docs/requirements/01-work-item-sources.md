@@ -27,8 +27,8 @@ Ayla keeps her tasks in an Obsidian vault and her team's bugs in GitHub issues. 
 ### Obsidian
 
 - **SRC-10** A task is an open Markdown checkbox line (`- [ ]`) carrying the configured tag. Its body is the indented text beneath it, or, when there is none, the note it links to. A checked task is finished work and must not be read.
-- **SRC-14** A task names its target repository with `[repository:: owner/name]` on the task line or in its body.
-- **SRC-15** A task must keep the same id when lines are added or removed above it in the note. The id is the note's path with the task's block id (`^abc123`) when it has one, and otherwise with a short hash of its title.
+- **SRC-14** A task names its target repository with `[repository:: owner/name]` on the task line or in its body. A value that is not written `owner/name` must be reported as incomplete, like a missing one (SRC-8).
+- **SRC-15** A task must keep the same id when lines are added or removed above it in the note. The id is the note's path with the task's block id (`^abc123`) when it has one, and otherwise with a short hash of its title. Two tasks in one note with the same title and no block id are told apart by their order, so their ids are stable only while that order stays; give such tasks a block id. *Open:* whether tudun should refuse them instead, decided with SRC-5 in M3.
 - **SRC-11** tudun must write its comments as indented lines beneath the task, and must not change any other line in the note.
 
 ### GitHub issues
