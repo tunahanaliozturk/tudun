@@ -7,6 +7,8 @@ A decision record is a short note written when a choice is made that would be ex
 | [0001](0001-typescript.md) | tudun is written in TypeScript | accepted |
 | [0002](0002-local-cli-driving-installed-tools.md) | A local command-line tool that drives installed agent tools | accepted |
 | [0003](0003-never-merge.md) | tudun never merges | accepted |
+| [0004](0004-node-runs-the-typescript.md) | Node runs the TypeScript, tests included | accepted |
+| [0005](0005-github-through-its-own-command-line-tool.md) | GitHub is reached through its own command-line tool | accepted |
 
 ## Writing one
 

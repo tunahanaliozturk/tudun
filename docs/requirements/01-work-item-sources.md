@@ -26,12 +26,16 @@ Ayla keeps her tasks in an Obsidian vault and her team's bugs in GitHub issues. 
 
 ### Obsidian
 
-- **SRC-10** A task is a Markdown checkbox line carrying the configured tag. Its body is the indented text beneath it, or the note it links to.
+- **SRC-10** A task is an open Markdown checkbox line (`- [ ]`) carrying the configured tag. Its body is the indented text beneath it, or, when there is none, the note it links to. A checked task is finished work and must not be read.
+- **SRC-14** A task names its target repository with `[repository:: owner/name]` on the task line or in its body.
+- **SRC-15** A task must keep the same id when lines are added or removed above it in the note. The id is the note's path with the task's block id (`^abc123`) when it has one, and otherwise with a short hash of its title.
 - **SRC-11** tudun must write its comments as indented lines beneath the task, and must not change any other line in the note.
 
 ### GitHub issues
 
-- **SRC-12** An item is an open issue carrying the configured label.
+- **SRC-12** An item is an open issue carrying the configured label, in one of the repositories named in the configuration. Its target repository is the one the issue is in.
+- **SRC-16** GitHub must be reached only through the `gh` command-line tool the user has signed in to ([ADR 0005](../adr/0005-github-through-its-own-command-line-tool.md)). When `gh` is missing, not signed in, or returns something tudun does not understand, the source must be reported as unreachable.
+- **SRC-17** A repository with 200 or more marked open issues must be reported as not read. tudun must not read the first 200 and present them as all there is.
 - **SRC-13** tudun must write its comments as issue comments, and must mark progress with labels, not by editing the issue text.
 
 ## How we know it works
@@ -45,6 +49,10 @@ Ayla keeps her tasks in an Obsidian vault and her team's bugs in GitHub issues. 
 
 - Creating work items on the user's behalf. tudun comments on items; it does not invent them. (Splitting a large item into children is a later feature.)
 - Syncing items between sources.
+
+## Built so far
+
+M1 builds the reading half: SRC-2, SRC-3, SRC-6 to SRC-10, SRC-12 and SRC-14 to SRC-17. Writing back (SRC-1 in full, SRC-4, SRC-11, SRC-13) and handling an item once (SRC-5) are built in M2 and M3, with the first code that needs them.
 
 ## Open questions
 

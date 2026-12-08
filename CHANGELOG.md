@@ -6,6 +6,14 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- `tudun init` writes the standards skeleton into a repository: an index for agents, architecture, decision records, the code, security and quality standards, a ticket template and a starting configuration. The files hold headings and questions, not invented rules. A file that exists is never overwritten, and `--dry-run` shows what would be created.
+- `tudun run --dry-run` lists the work items a run would pick up, the ones it would leave alone because they name no target repository, and the sources it could not read. It writes nothing.
+- Obsidian source: open checkbox tasks carrying your tag, with the indented text or the linked note as the body.
+- GitHub source: open issues carrying your label, read through the `gh` command-line tool. tudun holds no token.
+- `.tudun/config.yml` is checked before every command. A misspelled key is reported with its line and the nearest known key, and a value that looks like a secret stops the command. Settings and defaults are in `docs/configuration.md`.
+- Decision records 0004 (Node runs the TypeScript and the tests) and 0005 (GitHub through `gh`).
+- CI on Windows, macOS and Linux.
+
 - Design document, roadmap and the first three decision records.
 - Requirements for the nine features of the first release, with acceptance examples.
 - Decision record index and template.

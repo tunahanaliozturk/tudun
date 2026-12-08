@@ -9,6 +9,8 @@ Milestones are finished in order. A milestone is done when its "done when" line 
 
 Done when: the design in [docs/design.md](docs/design.md) is accepted and marked as such.
 
+**Done** on 2026-12-08.
+
 ## M1: skeleton and sources
 
 - TypeScript project with strict settings, lint, tests and CI.
@@ -17,6 +19,8 @@ Done when: the design in [docs/design.md](docs/design.md) is accepted and marked
 - Two sources: Obsidian tasks and GitHub issues.
 - `tudun init` writes the standards skeleton into a repository.
 - `tudun run --dry-run` lists what it would pick up and writes nothing.
+
+Sources only read in this milestone. Writing a comment back and changing an item's state (SRC-1, SRC-4, SRC-11, SRC-13) are built in M2, with triage, which is the first thing that has something to say.
 
 Done when: a dry run against a test vault and a test repository lists the same items a person would.
 

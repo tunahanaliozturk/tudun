@@ -1,6 +1,6 @@
 # Design
 
-Status: **draft**. Nothing here is built. Parts marked *open* are not decided.
+Status: **accepted** on 2026-12-08. The first milestone (configuration, sources, `tudun init`, the dry run) is built; the rest is not. Parts marked *open* are not decided, and each is settled by a decision record when its milestone is built.
 
 This document explains how the parts fit together. What each part has to do, with examples, is in [requirements/](requirements/README.md).
 

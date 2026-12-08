@@ -43,7 +43,7 @@ Burak runs `tudun init` in his repository. It creates the files below and fills 
 ### Configuration
 
 - **STD-8** The configuration must be checked when tudun starts. An unknown key, a wrong type or a missing required value must stop the run with a message naming the key and the line.
-- **STD-9** Every setting must have a documented default, and the defaults must be the safe choice.
+- **STD-9** Every setting must have a documented default, and the defaults must be the safe choice. The settings and their defaults are listed in [configuration.md](../configuration.md).
 - **STD-10** The configuration must not be able to hold a secret. A value that looks like a key must be rejected with advice to use an environment variable.
 
 ### `tudun doctor`
@@ -58,6 +58,10 @@ Burak runs `tudun init` in his repository. It creates the files below and fills 
 - *Given* a configuration with a misspelled key, *when* any command runs, *then* it stops and names the key and its line.
 - *Given* a configuration containing a string shaped like an API key, *when* any command runs, *then* it stops and points to environment variables.
 - *Given* a machine without one of the configured tools, *when* `tudun doctor` runs, *then* that tool's line reads *problem* and the others are still checked.
+
+## Built so far
+
+M1 builds STD-1, STD-2 and STD-5 to STD-10. `tudun init --dry-run` shows what would be created and writes nothing (ALL-4). STD-3 and STD-4 are built with the runners in M3, and `tudun doctor` (STD-11 to STD-13) in M4.
 
 ## Out of scope
 
