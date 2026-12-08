@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
@@ -174,6 +174,24 @@ describe('initializeRepository', () => {
       Array(9).fill('created'),
     );
     assert.deepEqual((await readdir(parent)).sort(), ['repository']);
+  });
+
+  // S-3
+  it('writes nothing through a linked directory that leads outside the repository', async (context) => {
+    const parent = await makeDirectory(context);
+    const repository = join(parent, 'repository');
+    const elsewhere = join(parent, 'elsewhere');
+    await mkdir(repository);
+    await mkdir(elsewhere);
+    // A junction needs no special rights on Windows; elsewhere the type is ignored.
+    await symlink(elsewhere, join(repository, 'docs'), 'junction');
+
+    const outcomes = await initialize(repository);
+
+    const underDocs = outcomes.filter((outcome) => outcome.path.startsWith('docs/'));
+    assert.equal(underDocs.length, 6);
+    assert.ok(underDocs.every((outcome) => outcome.kind === 'failed'));
+    assert.deepEqual(await readdir(elsewhere), []);
   });
 
   // STD-7

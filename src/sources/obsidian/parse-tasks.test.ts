@@ -132,6 +132,15 @@ describe('parseTasks', () => {
     assert.deepEqual(linkedNotes, ['Login plan', 'Billing plan', undefined]);
   });
 
+  it('shows a link in the title as the words a reader sees, not as link syntax', () => {
+    const note =
+      '- [ ] #tudun [[Health endpoint]]\n- [ ] #tudun Do [[Plans/Billing|the billing plan]]\n';
+
+    const titles = parseTasks(note, 'tudun').map((task) => task.title);
+
+    assert.deepEqual(titles, ['Health endpoint', 'Do the billing plan']);
+  });
+
   it('turns the other tags on the task line into labels', () => {
     const [task] = parseTasks('- [ ] Fix it #bug #tudun #area/auth', 'tudun');
 

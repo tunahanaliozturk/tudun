@@ -27,6 +27,12 @@ describe('runCommand', () => {
     assert.equal(result.kind, 'notStarted');
   });
 
+  it('does not start a program named by a relative path', async () => {
+    const result = await runCommand({ ...nodeScript(''), command: './node' });
+
+    assert.equal(result.kind, 'notStarted');
+  });
+
   // S-6
   it('hides environment variables that were not allowed', async () => {
     process.env.TUDUN_TEST_HIDDEN = 'hidden';

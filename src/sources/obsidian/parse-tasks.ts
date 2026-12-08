@@ -20,6 +20,8 @@ const openTaskPattern = /^(\s*)[-*+] \[ \] (.*)$/;
 const fencePattern = /^\s*(`{3,}|~{3,})/;
 const repositoryFieldPattern = /\[repository::\s*([^\]]*?)\s*\]/;
 const blockIdPattern = /\s\^([A-Za-z0-9-]+)\s*$/;
+/** A whole link, capturing its target and, when it has one, the words shown in its place. */
+const wikilinkTextPattern = /\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g;
 const wikilinkPattern = /\[\[([^\]|#]*)[^\]]*\]\]/;
 // Obsidian tags may contain letters, digits, underscore, hyphen and slash.
 const tagCharacters = String.raw`[\p{L}\p{N}_/-]`;
@@ -87,6 +89,7 @@ function parseTaskLine(line: string, tag: string): ParsedTaskLine | undefined {
     .replace(blockIdPattern, '')
     .replace(repositoryFieldPattern, '')
     .replace(tagPattern, '')
+    .replace(wikilinkTextPattern, (_link, target: string, alias?: string) => alias ?? target)
     .replace(/\s{2,}/g, ' ')
     .trim();
 

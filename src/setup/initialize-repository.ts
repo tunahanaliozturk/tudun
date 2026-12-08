@@ -1,4 +1,4 @@
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path';
 
 import { asRecord } from '../core/as-record.ts';
@@ -75,10 +75,50 @@ async function initializeFile(
   }
   const path = insidePath.split(sep).join('/');
 
+  // S-3: a directory on the way may be a link that leads out of the repository.
+  if (!(await staysInsideWhenLinksAreFollowed(root, absolutePath))) {
+    return {
+      kind: 'failed',
+      path,
+      reason: `Cannot create ${path}: a link on the way leads outside the repository directory, or the path cannot be checked. Remove the link or change the standards path in .tudun/config.yml.`,
+    };
+  }
+
   if (request.dryRun) {
     return describeWhatWouldHappen(absolutePath, path);
   }
   return createFile(request.standards, target, absolutePath, path);
+}
+
+/**
+ * Follows the links of the nearest directory that already exists above the
+ * target, and checks that it is still inside the repository. Anything that
+ * cannot be checked counts as outside (fail closed).
+ */
+async function staysInsideWhenLinksAreFollowed(
+  root: string,
+  absolutePath: string,
+): Promise<boolean> {
+  try {
+    const realRoot = await realpath(root);
+    let directory = dirname(absolutePath);
+    for (;;) {
+      try {
+        const realDirectory = await realpath(directory);
+        const fromRoot = relative(realRoot, realDirectory);
+        return !fromRoot.startsWith('..') && !isAbsolute(fromRoot);
+      } catch (error) {
+        if (errorCode(error) !== 'ENOENT' || directory === dirname(directory)) {
+          return false;
+        }
+        // This directory does not exist yet, so tudun would create it. Look one level up.
+        directory = dirname(directory);
+      }
+    }
+  } catch {
+    // The repository directory itself cannot be resolved, so nothing about the target can be checked.
+    return false;
+  }
 }
 
 async function describeWhatWouldHappen(absolutePath: string, path: string): Promise<FileOutcome> {

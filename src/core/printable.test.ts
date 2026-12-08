@@ -21,6 +21,11 @@ describe('toPrintableLine', () => {
     );
   });
 
+  // S-1
+  it('replaces invisible characters that reverse the direction of text', () => {
+    assert.equal(toPrintableLine('safe‮evil'), 'safe evil');
+  });
+
   // S-7
   it('redacts a secret-shaped value', () => {
     const fakeToken = `ghp_${'x'.repeat(36)}`;
