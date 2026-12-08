@@ -43,6 +43,7 @@ Kerem gets a pull request from tudun. Its description links the issue, shows the
 - **LED-3** The ledger must be append-only. A change to an item's state is a new line, never an edit to an old one.
 - **LED-4** The ledger must contain no secret and no content from the source item beyond its title and link.
 - **LED-5** The ledger must be plain text that a person can read and a script can parse, one record per line.
+- **LED-7** A record must say how the item ended, as one of: *stopped before a pull request* (with the step and the reason), *handed over* (with the branch and the pull request, awaiting a person), *approved* or *refused* (both with the branch, the pull request, the person and the time; a refusal also with the reason). A record must hold only the fields its ending has.
 - **LED-6** `tudun report` should summarise the ledger as Markdown: approval rate, common refusal reasons, rounds and cost per item. (After the first release.)
 
 ## How we know it works
@@ -61,5 +62,5 @@ Kerem gets a pull request from tudun. Its description links the issue, shows the
 
 ## Open questions
 
-- Whether the ledger is committed to the target repository or kept outside it. Committed is easier to audit and adds noise to history.
+- Whether the ledger is committed to the target repository or kept outside it. Committed is easier to audit and adds noise to history. If it is committed, a record has to travel on the item's own branch, because SAF-13 allows tudun no other push.
 - What `notify` uses besides a comment on the source item in the first release.

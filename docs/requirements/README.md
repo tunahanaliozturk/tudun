@@ -62,4 +62,8 @@ Milestones are described in [the roadmap](../../ROADMAP.md).
 
 ## Changing a requirement
 
-A requirement changes in the same pull request as the code that changes the behaviour. An ID is never reused: a removed requirement keeps its number and is marked *removed*, with the reason.
+A requirement changes in the same pull request as the code that changes the behaviour. An ID is never reused. A removed requirement keeps its line and its number, in this form:
+
+> - **TRI-9** *Removed.* The verdict is now recorded by LED-2, so this repeated it.
+
+When the meaning of a requirement changes, the reason goes in the changelog line for that change.

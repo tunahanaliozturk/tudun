@@ -10,6 +10,7 @@ Rules a tool can check are checked by the tool (compiler, linter, formatter) and
 - **C-2** No abbreviations beyond the ones everyone knows (`id`, `url`, `api`). `configuration` or `config` is fine; `cfg` is not.
 - **C-3** Functions are verbs (`readWorkItems`), values are nouns (`workItems`), booleans read as a statement (`isReady`, `hasGates`).
 - **C-4** A name that needs a comment to explain it is the wrong name.
+- **C-4a** Files are named in kebab-case after the one thing they hold: `run-gates.ts`, `work-item.ts`.
 
 ## Functions
 
@@ -24,7 +25,7 @@ Rules a tool can check are checked by the tool (compiler, linter, formatter) and
 
 - **C-11** No `any`. Data from outside (files, command output, network) enters as `unknown` and is checked once, at the edge, into a typed value.
 - **C-12** Make wrong states impossible to write. A verdict is a union of `ready`, `needsInformation` and `outOfScope`, each with only the fields it has; it is not one object with optional fields.
-- **C-13** No type assertions (`as`) to silence the compiler. If one is unavoidable, a comment says why it is safe.
+- **C-13** No type assertions (`as`) to silence the compiler. If one is unavoidable, a comment says why it is safe. Narrowing a value to a record after checking that it is a non-null object is the one routine case, and it lives in a single shared helper.
 - **C-14** Export the smallest surface that works. What is not exported can be changed freely.
 
 ## Structure
@@ -32,7 +33,7 @@ Rules a tool can check are checked by the tool (compiler, linter, formatter) and
 - **C-15** One module, one reason to change. A source knows its tracker; a runner knows its tool; the core knows neither.
 - **C-16** Dependencies point inward. The core defines the interfaces; sources, runners and the host adapters implement them. The core never imports an adapter.
 - **C-17** Side effects (file system, processes, network, clock) live at the edges and are passed in. Logic in the middle takes values and returns values, so it can be tested without mocks.
-- **C-18** No abstraction until there are two real uses. An interface with one implementation and no second one planned in the roadmap is removed.
+- **C-18** No abstraction until there are two real uses. An interface with one implementation and no second one planned in the roadmap is removed. A function or small object passed in so that a side effect can be replaced in a test (C-17) is not an abstraction in this sense and is expected.
 - **C-19** No new dependency for something a few lines can do. A new dependency is named in the pull request with its licence and the reason.
 
 ## Errors
@@ -40,7 +41,7 @@ Rules a tool can check are checked by the tool (compiler, linter, formatter) and
 - **C-20** An error message says what went wrong, where, and what the reader can do. `Cannot read .tudun/config.yml: line 12, unknown key "ouput". Did you mean "output"?`
 - **C-21** Never swallow an error. Handle it, or let it rise with context added.
 - **C-22** A step that was skipped or could not run is reported as that. It is never reported as a success. (See ALL-3.)
-- **C-23** Expected outcomes (a ticket is not ready, a gate failed) are values. Exceptions are for what should not happen.
+- **C-23** Expected outcomes (a work item is not ready, a gate failed) are values. Malformed data from outside (model output, a line in the ledger, a configuration file) is also an expected outcome and is returned as a value. Exceptions are for what should not happen: a broken assumption in tudun's own code.
 
 ## Comments
 

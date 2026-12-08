@@ -16,6 +16,7 @@ Copy [the template](template.md) to the next number. Keep it to one page. A good
 - **Name what you rejected.** A record with no rejected option is a description, not a decision.
 - **State the cost.** Every choice has one. If you cannot name it, you have not finished thinking.
 - **Do not edit an accepted record to change its decision.** Write a new one that replaces it, and mark the old one *superseded by NNNN*.
+- **A record is replaced whole.** If only part of a decision changes, the new record restates the part that stays, so that a reader needs only the newest record. There is no "partly superseded" status.
 
 ## Status values
 

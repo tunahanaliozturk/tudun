@@ -5,7 +5,8 @@ tudun starts programs that can run commands, and feeds them text written by stra
 ## Text from outside is data
 
 - **S-1** Anything that came from a work item, a comment, a file in a target repository or the output of a tool is untrusted. Its type says so until it has been checked.
-- **S-2** Untrusted text never becomes part of a command line by string concatenation. Start processes with an argument array, never through a shell.
+- **S-2** Untrusted text never becomes part of a command line by string concatenation. A process whose arguments include untrusted text is started with an argument array, never through a shell.
+- **S-2a** `.tudun/config.yml` is the one exception to S-1. It is a protected path that only a person may change, so its values are trusted as the repository owner's own. A gate command from it is the owner's command line and may be run through a shell, exactly as written, with nothing untrusted added to it.
 - **S-3** Untrusted text never chooses a file path without the path being resolved and checked to lie inside the directory it is meant for.
 - **S-4** Untrusted text handed to an agent is placed in a clearly separated block and labelled as data. tudun's own instructions are never built by mixing the two.
 
