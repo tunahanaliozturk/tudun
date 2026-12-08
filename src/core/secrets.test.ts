@@ -27,6 +27,9 @@ const ordinaryValues = [
   '/home/someone1/projects2026/some-long-repository-directory/notes',
   'claude-sonnet-4-5',
   'task-force-management-committee-notes',
+  '../notes/personal-knowledge-base-vault-2026',
+  'tunahanaliozturk/portfolio-design-system-components-v2',
+  'handle-payment-retry-for-2026-q3-billing-cycle',
   'a'.repeat(60),
   '1234567890'.repeat(6),
 ];

@@ -18,11 +18,14 @@ export interface ObsidianTask {
 
 const openTaskPattern = /^(\s*)[-*+] \[ \] (.*)$/;
 const fencePattern = /^\s*(`{3,}|~{3,})/;
-const repositoryFieldPattern = /\[repository::\s*([^\]]*?)\s*\]/;
+// These patterns run over text a stranger wrote (S-1). Each part can match in
+// one way only, so a long line with no closing bracket is still read quickly.
+const repositoryFieldPattern = /\[repository::[ \t]*([^\]\s]*)[ \t]*\]/;
 const blockIdPattern = /\s\^([A-Za-z0-9-]+)\s*$/;
 /** A whole link, capturing its target and, when it has one, the words shown in its place. */
-const wikilinkTextPattern = /\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g;
-const wikilinkPattern = /\[\[([^\]|#]*)[^\]]*\]\]/;
+const wikilinkTextPattern = /\[\[([^\][|]*)(?:\|([^\][]*))?\]\]/g;
+const wikilinkPattern = /\[\[([^\][|#]*)[^\][]*\]\]/;
+const tabWidth = 4;
 // Obsidian tags may contain letters, digits, underscore, hyphen and slash.
 const tagCharacters = String.raw`[\p{L}\p{N}_/-]`;
 
@@ -164,11 +167,18 @@ function indentedLinesBeneath(
 }
 
 function removeCommonIndentation(lines: readonly string[]): string[] {
-  const widths = lines
+  // Tabs become spaces first, so a line indented with tabs and one indented
+  // with spaces to the same depth lose the same amount.
+  const expanded = lines.map(expandLeadingTabs);
+  const common = expanded
     .filter((line) => line.trim() !== '')
-    .map((line) => leadingWhitespace(line).length);
-  const common = Math.min(...widths);
-  return lines.map((line) => (line.trim() === '' ? '' : line.slice(common).trimEnd()));
+    .reduce((least, line) => Math.min(least, leadingWhitespace(line).length), Infinity);
+  return expanded.map((line) => (line.trim() === '' ? '' : line.slice(common).trimEnd()));
+}
+
+function expandLeadingTabs(line: string): string {
+  const indentation = leadingWhitespace(line);
+  return indentation.replaceAll('\t', ' '.repeat(tabWidth)) + line.slice(indentation.length);
 }
 
 function trimBlankEdges(lines: readonly string[]): string[] {
@@ -189,7 +199,7 @@ function leadingWhitespace(line: string): string {
 
 // A tab counts as four columns, which is how Obsidian indents list items.
 function indentationWidth(whitespace: string): number {
-  return whitespace.replaceAll('\t', '    ').length;
+  return whitespace.replaceAll('\t', ' '.repeat(tabWidth)).length;
 }
 
 function escapeRegExp(text: string): string {

@@ -237,6 +237,7 @@ describe('tudun init', () => {
     assert.equal(firstExitCode, 0);
     assert.equal(secondExitCode, 0);
     assert.ok(first.printed.some((line) => /created\s+AGENTS\.md/.test(line)));
+    assert.equal(second.printed.length, 10);
     assert.ok(second.printed.every((line) => line.includes('left alone')));
   });
 

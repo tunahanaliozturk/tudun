@@ -19,7 +19,9 @@ export type CommandResult =
       readonly stderr: string;
     }
   | { readonly kind: 'notStarted'; readonly reason: string }
-  | { readonly kind: 'timedOut' };
+  | { readonly kind: 'timedOut' }
+  /** It started and was stopped before it finished, for the reason given. */
+  | { readonly kind: 'stopped'; readonly reason: string };
 
 export type RunCommand = (request: CommandRequest) => Promise<CommandResult>;
 
@@ -50,6 +52,10 @@ function startProgram(program: string, request: CommandRequest): Promise<Command
         resolve({ kind: 'finished', exitCode: 0, stdout, stderr });
       } else if (error.killed === true) {
         resolve({ kind: 'timedOut' });
+      } else if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+        resolve({ kind: 'stopped', reason: 'it wrote more output than tudun accepts (16 MB)' });
+      } else if (typeof error.signal === 'string') {
+        resolve({ kind: 'stopped', reason: `it was ended by the signal ${error.signal}` });
       } else if (typeof error.code === 'number') {
         resolve({ kind: 'finished', exitCode: error.code, stdout, stderr });
       } else {
@@ -78,8 +84,9 @@ async function findProgram(command: string): Promise<string | undefined> {
   const directories = (process.env.PATH ?? process.env.Path ?? '')
     .split(delimiter)
     .filter((directory) => isAbsolute(directory));
-  const extensions =
-    process.platform === 'win32' ? (process.env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';') : [''];
+  // On Windows only real programs are found. A `.cmd` or `.bat` wrapper needs a
+  // shell to run, and a shell is what S-2 keeps away from untrusted arguments.
+  const extensions = process.platform === 'win32' ? ['.exe', '.com'] : [''];
 
   for (const directory of directories) {
     for (const extension of extensions) {

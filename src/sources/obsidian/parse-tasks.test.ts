@@ -181,4 +181,35 @@ describe('parseTasks', () => {
 
     assert.deepEqual(lines, [3, 5]);
   });
+
+  // SRC-10
+  it('removes the same indentation from a tab-indented and a space-indented body line', () => {
+    const note = ['- [ ] #tudun Fix it', '\t\tfirst', '        second'].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.equal(task?.body, 'first\nsecond');
+  });
+
+  // S-1: these inputs took seconds to minutes before the patterns were tightened.
+  it('reads a long line of unclosed brackets quickly', () => {
+    const unclosedLinks = `- [ ] #tudun ${'[['.repeat(20_000)}`;
+    const unclosedField = `- [ ] #tudun [repository::${' '.repeat(20_000)}`;
+    const started = performance.now();
+
+    parseTasks(
+      `${unclosedLinks}\n${unclosedField}\n    [repository::${' '.repeat(20_000)}`,
+      'tudun',
+    );
+
+    assert.ok(performance.now() - started < 1000);
+  });
+
+  it('reads a body of very many lines', () => {
+    const note = ['- [ ] #tudun Fix it', ...Array<string>(200_000).fill('    line')].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.equal(task?.body.split('\n').length, 200_000);
+  });
 });

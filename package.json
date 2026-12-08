@@ -26,7 +26,7 @@
     "check:lint": "eslint --max-warnings 0 .",
     "check:types": "tsc --noEmit",
     "check:forbidden": "node tools/check-forbidden-calls.mjs",
-    "test": "node --test \"src/**/*.test.ts\"",
+    "test": "node --test \"src/**/*.test.ts\" \"tools/**/*.test.mjs\"",
     "check": "npm run check:format && npm run check:lint && npm run check:types && npm test && npm run check:forbidden"
   },
   "dependencies": {

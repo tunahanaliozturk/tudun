@@ -27,6 +27,15 @@ describe('runCommand', () => {
     assert.equal(result.kind, 'notStarted');
   });
 
+  // C-22
+  it('reports a program that writes too much output as stopped, not as missing', async () => {
+    const script = 'process.stdout.write("x".repeat(17 * 1024 * 1024))';
+
+    const result = await runCommand(nodeScript(script));
+
+    assert.equal(result.kind, 'stopped');
+  });
+
   it('does not start a program named by a relative path', async () => {
     const result = await runCommand({ ...nodeScript(''), command: './node' });
 

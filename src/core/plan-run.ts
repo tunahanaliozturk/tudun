@@ -1,3 +1,4 @@
+import { isRepositoryName } from './repository-name.ts';
 import type { SourceReading, WorkItem } from './work-item.ts';
 
 /** A work item with everything a run needs: it is known where the work lands. */
@@ -26,6 +27,9 @@ export interface RunPlan {
 const missingRepositoryReason =
   'It names no target repository. Name one on the work item, or set `default_repository` in .tudun/config.yml.';
 
+const malformedRepositoryReason =
+  'Its target repository is not written owner/name. Correct it on the work item, for example `acme/shop`.';
+
 /**
  * Sorts what the sources returned into what would be picked up, what is
  * incomplete and which sources could not be read. An unreachable source does
@@ -49,6 +53,8 @@ export function planRun(
       const repository = workItem.repository ?? defaultRepository;
       if (repository === undefined) {
         incomplete.push({ workItem, reason: missingRepositoryReason });
+      } else if (!isRepositoryName(repository)) {
+        incomplete.push({ workItem, reason: malformedRepositoryReason });
       } else {
         workItems.push({ ...workItem, repository });
       }
