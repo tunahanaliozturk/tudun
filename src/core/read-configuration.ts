@@ -1,8 +1,11 @@
+import { matchesGlob } from 'node:path/posix';
+
 import { isMap, isNode, isScalar, isSeq, LineCounter, parseDocument } from 'yaml';
 
 import {
   defaultConfiguration,
   defaultMarker,
+  defaultRiskRules,
   defaultStandardsPaths,
   outputModes,
   planApprovals,
@@ -17,6 +20,7 @@ import type {
   OutputMode,
   PlanApproval,
   RoleConfiguration,
+  RiskRules,
   RoleName,
   SourcesConfiguration,
   StandardsPaths,
@@ -40,7 +44,9 @@ const topLevelKeys = [
   'output',
   'plan_approval',
   'standards',
+  'risk',
 ] as const;
+const riskKeys = ['high_paths', 'high_labels'] as const;
 const sourceKeys = ['obsidian', 'github'] as const;
 const obsidianKeys = ['vault', 'tag'] as const;
 const githubKeys = ['repositories', 'label'] as const;
@@ -134,6 +140,7 @@ function readTopLevel(context: Context, root: unknown): Configuration | undefine
       defaultConfiguration.planApproval,
     ),
     standards: readStandards(context, entries.get('standards')) ?? defaultStandardsPaths,
+    risk: readRisk(context, entries.get('risk')) ?? defaultRiskRules,
   };
 }
 
@@ -339,6 +346,73 @@ function readRelativePath(context: Context, entry: Entry): string | undefined {
     return undefined;
   }
   return text;
+}
+
+function readRisk(context: Context, entry: Entry | undefined): RiskRules | undefined {
+  if (entry === undefined) {
+    return undefined;
+  }
+  const entries = readEntries(context, entry, riskKeys);
+  if (entries === undefined) {
+    return undefined;
+  }
+  const pathsEntry = entries.get('high_paths');
+  const labelsEntry = entries.get('high_labels');
+  return {
+    highPaths:
+      pathsEntry === undefined
+        ? defaultRiskRules.highPaths
+        : (readList(context, pathsEntry, readPathPattern) ?? []),
+    highLabels:
+      labelsEntry === undefined
+        ? defaultRiskRules.highLabels
+        : (readList(context, labelsEntry, readText) ?? []),
+  };
+}
+
+/**
+ * Reads a YAML list, each item through `readItem`. An empty list is allowed. Returns
+ * undefined when the value is not a list or any item has a problem (already reported).
+ */
+function readList(
+  context: Context,
+  entry: Entry,
+  readItem: (context: Context, item: Entry) => string | undefined,
+): readonly string[] | undefined {
+  const node = entry.valueNode;
+  if (!isSeq(node)) {
+    reportValue(context, entry, `"${entry.path}" must be a list but found ${describe(node)}.`);
+    return undefined;
+  }
+  const values: string[] = [];
+  node.items.forEach((item, index) => {
+    const path = `${entry.path}[${String(index)}]`;
+    const value = readItem(context, { path, keyNode: item, valueNode: item });
+    if (value !== undefined) {
+      values.push(value);
+    }
+  });
+  return values.length === node.items.length ? values : undefined;
+}
+
+/** A relative path glob that `matchesGlob` accepts. Only the pattern is checked, never a file. */
+function readPathPattern(context: Context, entry: Entry): string | undefined {
+  const pattern = readRelativePath(context, entry);
+  if (pattern === undefined) {
+    return undefined;
+  }
+  try {
+    matchesGlob('a/b', pattern);
+  } catch {
+    // Reported against the list, not the item: the pattern may be too long to quote.
+    reportValue(
+      context,
+      entry,
+      `"${entry.path.replace(/\[\d+\]$/, '')}" has a pattern tudun cannot read. Write it as a glob such as src/auth/** or **/migrations/**.`,
+    );
+    return undefined;
+  }
+  return pattern;
 }
 
 /**

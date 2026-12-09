@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
-import type { SourceReading, WorkItem } from '../../core/work-item.ts';
+import { revisionOf } from '../../core/item-revision.ts';
+import type { ItemUpdate, SourceReading, UpdateResult, WorkItem } from '../../core/work-item.ts';
 import { createObsidianSource } from './obsidian-source.ts';
 
 let directory = '';
@@ -65,6 +66,7 @@ describe('createObsidianSource', () => {
       title: 'from c #bug',
       body: '',
       labels: ['bug'],
+      comments: [],
       repository: 'acme/api',
     });
   });
@@ -157,5 +159,332 @@ describe('createObsidianSource', () => {
     assert.equal(new Set(ids).size, 3);
     assert.match(ids[1] ?? '', /-2$/);
     assert.match(ids[2] ?? '', /-3$/);
+  });
+});
+
+describe('postUpdate', () => {
+  const question =
+    'This is not ready to build yet. 1 thing is missing:\n\n1. **Acceptance criteria**: Add it.';
+  const askForInformation: ItemUpdate = { state: 'needsInformation', text: question };
+
+  function createSource() {
+    return createObsidianSource({ vault: 'vault', tag: 'tudun' }, directory);
+  }
+
+  async function itemsOfNote(): Promise<readonly WorkItem[]> {
+    return workItemsOf(await readVault());
+  }
+
+  async function firstItem(): Promise<WorkItem> {
+    const [workItem] = await itemsOfNote();
+    if (workItem === undefined) {
+      assert.fail('expected the note to hold a task');
+    }
+    return workItem;
+  }
+
+  function readNoteFile(relativePath = 'tasks.md', root = 'vault'): Promise<string> {
+    return readFile(path.join(directory, root, ...relativePath.split('/')), 'utf8');
+  }
+
+  function expectWritten(result: UpdateResult): void {
+    assert.deepEqual(result, { kind: 'written' });
+  }
+
+  function failureReasonOf(result: UpdateResult): string {
+    if (result.kind !== 'failed') {
+      assert.fail('expected the update to fail');
+    }
+    return result.reason;
+  }
+
+  // SRC-11
+  it('writes tudun block as a quote beneath the body of a task', async () => {
+    await writeNote('tasks.md', '- [ ] #tudun Fix it\n    Goal: one.\n- [ ] Next\n');
+
+    expectWritten(await createSource().postUpdate(await firstItem(), askForInformation));
+
+    assert.equal(
+      await readNoteFile(),
+      [
+        '- [ ] #tudun Fix it',
+        '    Goal: one.',
+        '    > **tudun:** This is not ready to build yet. 1 thing is missing:',
+        '    >',
+        '    > 1. **Acceptance criteria**: Add it.',
+        '- [ ] Next',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('writes the block four spaces in from a task that has no body', async () => {
+    await writeNote('tasks.md', '  - [ ] #tudun Fix it\n- [ ] Next\n');
+
+    expectWritten(
+      await createSource().postUpdate(await firstItem(), {
+        state: 'needsInformation',
+        text: 'Hello.',
+      }),
+    );
+
+    assert.equal(
+      await readNoteFile(),
+      ['  - [ ] #tudun Fix it', '      > **tudun:** Hello.', '- [ ] Next', ''].join('\n'),
+    );
+  });
+
+  it('writes the block at the end of a note that has no final line ending', async () => {
+    await writeNote('tasks.md', '- [ ] #tudun Fix it\n    Goal: one.');
+
+    expectWritten(
+      await createSource().postUpdate(await firstItem(), {
+        state: 'needsInformation',
+        text: 'Hi.',
+      }),
+    );
+
+    assert.equal(await readNoteFile(), '- [ ] #tudun Fix it\n    Goal: one.\n    > **tudun:** Hi.');
+  });
+
+  it('changes no line of the note outside the block', async () => {
+    const before = [
+      '# Plan',
+      '',
+      'Some text\twith a tab and trailing spaces   ',
+      '- [ ] #tudun Fix it ^abc123',
+      '    Goal: one.',
+      '',
+      '    More.',
+      '',
+      '- [x] done',
+      '```',
+      '- [ ] #tudun inside a fence',
+      '```',
+      '',
+    ].join('\n');
+    await writeNote('tasks.md', before);
+
+    expectWritten(await createSource().postUpdate(await firstItem(), askForInformation));
+
+    const afterLines = (await readNoteFile()).split('\n');
+    const blockLength = question.split('\n').length;
+    // The block goes after "    More." which is line 7 of the note.
+    assert.deepEqual(
+      [...afterLines.slice(0, 7), ...afterLines.slice(7 + blockLength)],
+      before.split('\n'),
+    );
+  });
+
+  it('keeps Windows line endings everywhere in a note that uses them', async () => {
+    await writeNote(
+      'tasks.md',
+      '# Plan\r\n- [ ] #tudun Fix it\r\n    Goal: one.\r\n- [ ] Next\r\n',
+    );
+
+    expectWritten(await createSource().postUpdate(await firstItem(), askForInformation));
+
+    const after = await readNoteFile();
+    assert.equal(/(?<!\r)\n/.test(after), false);
+    assert.match(after, /\r\n {4}> 1\. \*\*Acceptance criteria\*\*: Add it\.\r\n- \[ \] Next\r\n$/);
+  });
+
+  it('replaces the block of an earlier update and does not stack a second one', async () => {
+    await writeNote('tasks.md', '- [ ] #tudun Fix it\n    Goal: one.\n- [ ] Next\n');
+    const source = createSource();
+    expectWritten(await source.postUpdate(await firstItem(), askForInformation));
+
+    expectWritten(
+      await source.postUpdate(await firstItem(), { state: 'needsInformation', text: 'Second.' }),
+    );
+
+    assert.equal(
+      await readNoteFile(),
+      '- [ ] #tudun Fix it\n    Goal: one.\n    > **tudun:** Second.\n- [ ] Next\n',
+    );
+  });
+
+  it('replaces a block when it is the only thing beneath the task', async () => {
+    await writeNote(
+      'tasks.md',
+      '- [ ] #tudun Fix it\n  > **tudun:** First.\n  > more\n- [ ] Next\n',
+    );
+
+    expectWritten(
+      await createSource().postUpdate(await firstItem(), {
+        state: 'needsInformation',
+        text: 'Second.',
+      }),
+    );
+
+    assert.equal(await readNoteFile(), '- [ ] #tudun Fix it\n  > **tudun:** Second.\n- [ ] Next\n');
+  });
+
+  // TRI-7: tudun's own writing must not look like an edit by a person.
+  it('reads the item back with the same id, body and revision after the update', async () => {
+    await writeNote(
+      'tasks.md',
+      '- [ ] #tudun #bug Fix it [repository:: acme/api]\n    Goal: one.\n',
+    );
+    const before = await firstItem();
+
+    expectWritten(await createSource().postUpdate(before, askForInformation));
+    const after = await firstItem();
+
+    assert.deepEqual(after, before);
+    assert.equal(revisionOf(after), revisionOf(before));
+  });
+
+  it('leaves no temporary file in the vault', async () => {
+    await writeNote('plan/tasks.md', '- [ ] #tudun Fix it\n');
+
+    expectWritten(await createSource().postUpdate(await firstItem(), askForInformation));
+
+    assert.deepEqual(await readdir(path.join(directory, 'vault', 'plan')), ['tasks.md']);
+  });
+
+  it('changes nothing for an update that has no text', async () => {
+    const note = '- [ ] #tudun Fix it\n    Goal: one.\n';
+    await writeNote('tasks.md', note);
+
+    expectWritten(await createSource().postUpdate(await firstItem(), { state: 'ready' }));
+
+    assert.equal(await readNoteFile(), note);
+    assert.deepEqual(await readdir(path.join(directory, 'vault')), ['tasks.md']);
+  });
+
+  it('fails and leaves the note alone when the task is no longer in it', async () => {
+    await writeNote('tasks.md', '- [ ] #tudun Fix it\n');
+    const workItem = await firstItem();
+    const edited = '- [ ] #tudun Fix it differently\n';
+    await writeNote('tasks.md', edited);
+
+    const reason = failureReasonOf(await createSource().postUpdate(workItem, askForInformation));
+
+    assert.match(reason, /no longer in the note/);
+    assert.match(reason, /next run/);
+    assert.equal(await readNoteFile(), edited);
+  });
+
+  // S-3
+  it('refuses a note path that leaves the vault and writes nothing outside it', async () => {
+    await writeNote('outside.md', '- [ ] #tudun Fix it\n', '.');
+    const outsideItem: WorkItem = {
+      id: '../outside.md#abcd1234',
+      source: 'obsidian',
+      title: 'Fix it',
+      body: '',
+      labels: [],
+      comments: [],
+    };
+    await mkdir(path.join(directory, 'vault'));
+
+    const reason = failureReasonOf(await createSource().postUpdate(outsideItem, askForInformation));
+
+    assert.match(reason, /outside\.md/);
+    assert.match(reason, /vault/);
+    assert.equal(await readNoteFile('outside.md', '.'), '- [ ] #tudun Fix it\n');
+    assert.deepEqual(await readdir(directory), ['outside.md', 'vault']);
+  });
+
+  it('refuses a note that is a link to a file outside the vault', async (context) => {
+    await writeNote('outside.md', '- [ ] #tudun Fix it\n', '.');
+    await mkdir(path.join(directory, 'vault'));
+    try {
+      await symlink(
+        path.join(directory, 'outside.md'),
+        path.join(directory, 'vault', 'tasks.md'),
+        'file',
+      );
+    } catch {
+      // Creating a symbolic link needs a privilege some Windows accounts lack.
+      context.skip('this account cannot create symbolic links');
+      return;
+    }
+    const linkedItem: WorkItem = {
+      id: 'tasks.md#abcd1234',
+      source: 'obsidian',
+      title: 'Fix it',
+      body: '',
+      labels: [],
+      comments: [],
+    };
+
+    const reason = failureReasonOf(await createSource().postUpdate(linkedItem, askForInformation));
+
+    assert.match(reason, /outside the vault/);
+    assert.equal(await readNoteFile('outside.md', '.'), '- [ ] #tudun Fix it\n');
+  });
+
+  it('refuses an item that came from another source', async () => {
+    await writeNote('tasks.md', '- [ ] #tudun Fix it\n');
+    const workItem = { ...(await firstItem()), source: 'github' };
+
+    const reason = failureReasonOf(await createSource().postUpdate(workItem, askForInformation));
+
+    assert.match(reason, /github/);
+    assert.equal(await readNoteFile(), '- [ ] #tudun Fix it\n');
+  });
+
+  it('refuses an id that has no note path in it', async () => {
+    await writeNote('tasks.md', '- [ ] #tudun Fix it\n');
+    const workItem = { ...(await firstItem()), id: 'tasks.md' };
+
+    const reason = failureReasonOf(await createSource().postUpdate(workItem, askForInformation));
+
+    assert.match(reason, /tasks\.md/);
+  });
+
+  // S-7
+  it('redacts a string shaped like a secret before writing it', async () => {
+    await writeNote('tasks.md', '- [ ] #tudun Fix it\n');
+    const secret = `ghp_${'x'.repeat(36)}`;
+
+    expectWritten(
+      await createSource().postUpdate(await firstItem(), {
+        state: 'needsInformation',
+        text: `Is the key ${secret} still valid?`,
+      }),
+    );
+
+    const note = await readNoteFile();
+    assert.equal(note.includes(secret), false);
+    assert.match(note, /Is the key \[redacted\] still valid\?/);
+  });
+
+  it('writes the block of a nested task at the indentation of its own body', async () => {
+    await writeNote(
+      'tasks.md',
+      '- [ ] Plan\n  - [ ] #tudun Nested task\n        deep text\n  - [ ] sibling\n',
+    );
+
+    expectWritten(
+      await createSource().postUpdate(await firstItem(), {
+        state: 'needsInformation',
+        text: 'Hi.',
+      }),
+    );
+
+    assert.equal(
+      await readNoteFile(),
+      '- [ ] Plan\n  - [ ] #tudun Nested task\n        deep text\n        > **tudun:** Hi.\n  - [ ] sibling\n',
+    );
+  });
+
+  it('writes to the right task when two tasks share a note', async () => {
+    await writeNote('tasks.md', '- [ ] #tudun First\n    one\n- [ ] #tudun Second\n    two\n');
+    const [, second] = await itemsOfNote();
+    if (second === undefined) {
+      assert.fail('expected two tasks');
+    }
+
+    expectWritten(
+      await createSource().postUpdate(second, { state: 'needsInformation', text: 'Hi.' }),
+    );
+
+    assert.equal(
+      await readNoteFile(),
+      '- [ ] #tudun First\n    one\n- [ ] #tudun Second\n    two\n    > **tudun:** Hi.\n',
+    );
   });
 });

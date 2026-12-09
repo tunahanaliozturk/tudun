@@ -209,6 +209,127 @@ describe('parseTasks', () => {
     assert.ok(performance.now() - started < 5000);
   });
 
+  // SRC-11, TRI-7
+  it('leaves the block tudun wrote out of the body', () => {
+    const note = [
+      '- [ ] #tudun Fix the login redirect',
+      '    Goal: land on the page the user asked for.',
+      '    > **tudun:** This is not ready to build yet. 1 thing is missing:',
+      '    >',
+      '    > 1. **Acceptance criteria**: There is no part.',
+      '- [ ] Next',
+    ].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.equal(task?.body, 'Goal: land on the page the user asked for.');
+  });
+
+  it('keeps a quote the user wrote in the body', () => {
+    const note = [
+      '- [ ] #tudun Fix it',
+      '    > a quote from the ticket',
+      '    Goal: one.',
+      '    > **tudun:** Question.',
+      '    > more',
+      '    Afterwards: two.',
+    ].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.equal(task?.body, '> a quote from the ticket\nGoal: one.\nAfterwards: two.');
+  });
+
+  it('ends the block at the first line that does not start with a quote mark', () => {
+    const note = [
+      '- [ ] #tudun Fix it',
+      '  > **tudun:** Question.',
+      '',
+      '  > a quote of mine',
+    ].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.equal(task?.body, '> a quote of mine');
+  });
+
+  it('reports where the block sits', () => {
+    const note = [
+      '# Plan',
+      '- [ ] #tudun Fix it',
+      '    Goal: one.',
+      '    > **tudun:** Question.',
+      '    >',
+      '    > 1. Thing',
+      '- [ ] Next',
+    ].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.deepEqual(task?.tudunBlock, { firstLine: 4, lastLine: 6 });
+  });
+
+  it('reports no block when tudun has written none', () => {
+    const [task] = parseTasks('- [ ] #tudun Fix it\n    Goal: one.', 'tudun');
+
+    assert.equal(task !== undefined && 'tudunBlock' in task, false);
+  });
+
+  it('puts the end of the body at the last line that has text', () => {
+    const note = [
+      '- [ ] #tudun Fix it',
+      '    Goal: one.',
+      '',
+      '    More.',
+      '',
+      '',
+      '- [ ] Next',
+    ].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.equal(task?.bodyEndLine, 4);
+  });
+
+  it('puts the end of the body at the task line when the task has no body', () => {
+    const note = ['# Plan', '- [ ] #tudun Fix it', '', '- [ ] Next'].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.equal(task?.bodyEndLine, 2);
+  });
+
+  it('does not count tudun block lines as the end of the body', () => {
+    const note = ['- [ ] #tudun Fix it', '    Goal: one.', '    > **tudun:** Question.'].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.equal(task?.bodyEndLine, 2);
+  });
+
+  it('gives a task with a block and no other body an empty body, the task line as body end and the block location', () => {
+    const note = [
+      '- [ ] #tudun Fix it',
+      '    > **tudun:** Question.',
+      '    > more',
+      '- [ ] Next',
+    ].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.equal(task?.body, '');
+    assert.equal(task.bodyEndLine, 1);
+    assert.deepEqual(task.tudunBlock, { firstLine: 2, lastLine: 3 });
+  });
+
+  it('reports the indentation of the first body line, or the task indentation plus four spaces', () => {
+    const [withBody] = parseTasks('  - [ ] #tudun with body\n      text', 'tudun');
+    const [withoutBody] = parseTasks('\t- [ ] #tudun without', 'tudun');
+
+    assert.equal(withBody?.bodyIndentation, '      ');
+    assert.equal(withoutBody?.bodyIndentation, '\t    ');
+  });
+
   it('reads a body of very many lines', () => {
     const note = ['- [ ] #tudun Fix it', ...Array<string>(200_000).fill('    line')].join('\n');
 

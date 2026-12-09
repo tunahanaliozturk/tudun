@@ -7,6 +7,7 @@ export interface Configuration {
   readonly output: OutputMode;
   readonly planApproval: PlanApproval;
   readonly standards: StandardsPaths;
+  readonly risk: RiskRules;
 }
 
 export interface SourcesConfiguration {
@@ -55,6 +56,23 @@ export interface StandardsPaths {
   readonly quality: string;
 }
 
+/** What makes a work item high risk (PLN-9). Anything that matches no rule is normal. */
+export interface RiskRules {
+  /** Glob patterns for paths, such as a migrations folder. A path named in a work item is tried against each. */
+  readonly highPaths: readonly string[];
+  /** Labels that make an item high risk whatever it touches. Compared without regard to case. */
+  readonly highLabels: readonly string[];
+}
+
+/**
+ * The paths treated as high risk when the configuration names none: sign-in,
+ * payments, database migrations and CI definitions, the examples in PLN-9.
+ */
+export const defaultRiskRules: RiskRules = {
+  highPaths: ['**/auth/**', '**/payments/**', '**/migrations/**', '.github/**'],
+  highLabels: [],
+};
+
 export const defaultMarker = 'tudun';
 
 export const defaultStandardsPaths: StandardsPaths = {
@@ -77,6 +95,10 @@ export const defaultConfiguration: Configuration = {
   output: 'pr',
   planApproval: 'always',
   standards: defaultStandardsPaths,
+  risk: defaultRiskRules,
 };
 
 export const configurationPath = '.tudun/config.yml';
+export const ticketTemplatePath = '.tudun/ticket-template.md';
+/** Where tudun keeps what it remembers between runs. Not committed. */
+export const stateDirectory = '.tudun/state';

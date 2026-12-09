@@ -14,7 +14,22 @@ export interface ObsidianTask {
   readonly blockId?: string;
   /** One-based line of the task in the note. */
   readonly line: number;
+  /** One-based line after which a block written by tudun goes: the last body line with text, or the task line when there is no body. */
+  readonly bodyEndLine: number;
+  /** The whitespace such a block starts with: that of the first body line, or the task's own plus four spaces. */
+  readonly bodyIndentation: string;
+  /** Where tudun's own block already is in the note. Absent when tudun has written none (SRC-11). */
+  readonly tudunBlock?: TudunBlockLocation;
 }
+
+/** The one-based first and last line of a block tudun wrote beneath a task. */
+export interface TudunBlockLocation {
+  readonly firstLine: number;
+  readonly lastLine: number;
+}
+
+/** What the first line of tudun's block starts with. Every further line starts with `>`. */
+export const tudunBlockStart = '> **tudun:**';
 
 const openTaskPattern = /^(\s*)[-*+] \[ \] (.*)$/;
 const fencePattern = /^\s*(`{3,}|~{3,})/;
@@ -67,8 +82,11 @@ function nextFenceState(openFence: string | undefined, fence: string): string | 
 }
 
 interface ParsedTaskLine {
-  readonly indentation: number;
-  readonly fields: Omit<ObsidianTask, 'body' | 'line'>;
+  readonly indentation: string;
+  readonly fields: Omit<
+    ObsidianTask,
+    'body' | 'line' | 'bodyEndLine' | 'bodyIndentation' | 'tudunBlock'
+  >;
 }
 
 function parseTaskLine(line: string, tag: string): ParsedTaskLine | undefined {
@@ -97,7 +115,7 @@ function parseTaskLine(line: string, tag: string): ParsedTaskLine | undefined {
     .trim();
 
   return {
-    indentation: indentationWidth(indentation),
+    indentation,
     fields: {
       title,
       labels: otherTags(text, tag),
@@ -119,14 +137,19 @@ function otherTags(text: string, tag: string): string[] {
   return labels;
 }
 
-/** The body text of a task, and the repository when the task line gave none. */
-function bodyOf(
-  lines: readonly string[],
-  taskIndex: number,
-  task: ParsedTaskLine,
-): { body: string; repository?: string } {
-  const rawLines = indentedLinesBeneath(lines, taskIndex, task.indentation);
-  const dedented = removeCommonIndentation(rawLines);
+type TaskBeneath = Pick<
+  ObsidianTask,
+  'body' | 'repository' | 'bodyEndLine' | 'bodyIndentation' | 'tudunBlock'
+>;
+
+/** Everything read from the lines beneath a task line. */
+function bodyOf(lines: readonly string[], taskIndex: number, task: ParsedTaskLine): TaskBeneath {
+  const rawLines = indentedLinesBeneath(lines, taskIndex, indentationWidth(task.indentation));
+  const blocks = findTudunBlocks(rawLines);
+  const isBlockLine = markBlockLines(rawLines.length, blocks);
+  const ownBlock = findOwnBlock(rawLines, blocks, isBlockLine);
+  const keptLines = rawLines.filter((_line, index) => !isBlockLine[index]);
+  const dedented = removeCommonIndentation(keptLines);
 
   let repository = task.fields.repository;
   const kept: string[] = [];
@@ -146,8 +169,86 @@ function bodyOf(
     }
   }
 
-  const body = trimBlankEdges(kept).join('\n');
-  return repository === undefined ? { body } : { body, repository };
+  const firstLineWithText = rawLines.find((line) => line.trim() !== '');
+  const lastIndexWithText = rawLines.findLastIndex(
+    (line, index) => line.trim() !== '' && (ownBlock === undefined || !isIn(ownBlock, index)),
+  );
+  const taskLine = taskIndex + 1;
+  return {
+    body: trimBlankEdges(kept).join('\n'),
+    ...(repository === undefined ? {} : { repository }),
+    // The lines beneath start on the line after the task line, so index 0 is line taskLine + 1.
+    bodyEndLine: taskLine + lastIndexWithText + 1,
+    bodyIndentation:
+      firstLineWithText === undefined
+        ? `${task.indentation}${' '.repeat(tabWidth)}`
+        : leadingWhitespace(firstLineWithText),
+    ...(ownBlock === undefined
+      ? {}
+      : {
+          tudunBlock: {
+            firstLine: taskLine + ownBlock.first + 1,
+            lastLine: taskLine + ownBlock.last + 1,
+          },
+        }),
+  };
+}
+
+/** Zero-based line indexes into the lines beneath a task, both ends included. */
+interface LineRange {
+  readonly first: number;
+  readonly last: number;
+}
+
+function markBlockLines(lineCount: number, blocks: readonly LineRange[]): boolean[] {
+  const isBlockLine = Array<boolean>(lineCount).fill(false);
+  for (const block of blocks) {
+    isBlockLine.fill(true, block.first, block.last + 1);
+  }
+  return isBlockLine;
+}
+
+function isIn(range: LineRange, index: number): boolean {
+  return index >= range.first && index <= range.last;
+}
+
+/**
+ * Finds what tudun wrote: a line that starts a quote with `**tudun:**` and the
+ * lines of the same quote right after it. A quote the user wrote stays text.
+ */
+function findTudunBlocks(rawLines: readonly string[]): LineRange[] {
+  const blocks: LineRange[] = [];
+  let index = 0;
+  while (index < rawLines.length) {
+    if (!(rawLines[index] ?? '').trimStart().startsWith(tudunBlockStart)) {
+      index += 1;
+      continue;
+    }
+    let last = index;
+    while ((rawLines[last + 1] ?? '').trimStart().startsWith('>')) {
+      last += 1;
+    }
+    blocks.push({ first: index, last });
+    index = last + 1;
+  }
+  return blocks;
+}
+
+/**
+ * The block that belongs to this task is the first one at the level of its
+ * body text. A deeper one belongs to a task nested in this one's body.
+ */
+function findOwnBlock(
+  rawLines: readonly string[],
+  blocks: readonly LineRange[],
+  isBlockLine: readonly boolean[],
+): LineRange | undefined {
+  const textWidth = rawLines
+    .filter((line, index) => line.trim() !== '' && !isBlockLine[index])
+    .reduce((least, line) => Math.min(least, indentationWidth(leadingWhitespace(line))), Infinity);
+  return blocks.find(
+    (block) => indentationWidth(leadingWhitespace(rawLines[block.first] ?? '')) <= textWidth,
+  );
 }
 
 function indentedLinesBeneath(

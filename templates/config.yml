@@ -30,6 +30,12 @@
 #   security: docs/standards/security.md
 #   quality: docs/standards/quality.md
 
+# risk:
+#   What makes a work item high risk. A key you give replaces its default whole;
+#   an empty list means none. The defaults are shown.
+#   high_paths: ['**/auth/**', '**/payments/**', '**/migrations/**', '.github/**']
+#   high_labels: []             # for example [security, payments]
+
 # output: pr or notify. Default: pr.
 output: pr
 

@@ -6,6 +6,7 @@ import { exitCodes } from './command-environment.ts';
 import type { CommandEnvironment, ExitCode } from './command-environment.ts';
 import { runDryRunCommand } from './dry-run-command.ts';
 import { runInitCommand } from './init-command.ts';
+import { runTriageCommand } from './triage-command.ts';
 
 const usage = `tudun turns well-written work items into reviewed pull requests. It never merges.
 
@@ -13,6 +14,9 @@ Usage:
   tudun init [--dry-run]   Write the standards skeleton into this repository.
                            Files that exist are left alone.
   tudun run --dry-run      List the work items a run would pick up. Writes nothing.
+  tudun triage [--dry-run] Check each work item against the ticket template and ask
+                           at its source for what is missing. With --dry-run it
+                           only reports.
   tudun --help             Show this text.
   tudun --version          Show the version.
 
@@ -41,6 +45,8 @@ export async function runTudun(
       return runInitCommand({ dryRun: parsed.dryRun }, environment);
     case 'dryRun':
       return runDryRunCommand(environment);
+    case 'triage':
+      return runTriageCommand({ dryRun: parsed.dryRun }, environment);
   }
 }
 
@@ -49,6 +55,7 @@ type ParsedCommandLine =
   | { readonly kind: 'version' }
   | { readonly kind: 'init'; readonly dryRun: boolean }
   | { readonly kind: 'dryRun' }
+  | { readonly kind: 'triage'; readonly dryRun: boolean }
   | { readonly kind: 'wrongUsage'; readonly message: string };
 
 function parseCommandLine(commandLine: readonly string[]): ParsedCommandLine {
@@ -88,6 +95,9 @@ function parseCommandLine(commandLine: readonly string[]): ParsedCommandLine {
   }
   if (command === 'init') {
     return { kind: 'init', dryRun: values['dry-run'] };
+  }
+  if (command === 'triage') {
+    return { kind: 'triage', dryRun: values['dry-run'] };
   }
   if (command === 'run') {
     if (values['dry-run']) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { defaultConfiguration, defaultStandardsPaths } from './configuration.ts';
+import { defaultConfiguration, defaultRiskRules, defaultStandardsPaths } from './configuration.ts';
 import { readConfiguration } from './read-configuration.ts';
 import type { ConfigurationProblem } from './read-configuration.ts';
 
@@ -46,6 +46,9 @@ describe('readConfiguration', () => {
       'plan_approval: risky',
       'standards:',
       '  code: docs/eng/code.md',
+      'risk:',
+      '  high_paths: [src/billing/**]',
+      '  high_labels: [security]',
     );
 
     const result = readConfiguration(yamlText);
@@ -66,6 +69,7 @@ describe('readConfiguration', () => {
         output: 'notify',
         planApproval: 'risky',
         standards: { ...defaultStandardsPaths, code: 'docs/eng/code.md' },
+        risk: { highPaths: ['src/billing/**'], highLabels: ['security'] },
       },
     });
   });
@@ -262,6 +266,143 @@ describe('readConfiguration', () => {
 
     assert.equal(problems.at(0)?.line, 2);
     assert.match(problems.at(0)?.message ?? '', /"standards.code" must stay inside the repository/);
+  });
+
+  // PLN-9, STD-9
+  it('gives the default risk rules when the risk section is absent', () => {
+    const result = readConfiguration(lines('output: pr'));
+
+    assert.deepEqual(result, { kind: 'valid', configuration: defaultConfiguration });
+  });
+
+  // PLN-9
+  it('reads both risk lists', () => {
+    const result = readConfiguration(
+      lines(
+        'risk:',
+        "  high_paths: ['**/migrations/**', 'src/auth/**']",
+        '  high_labels: [security, payments]',
+      ),
+    );
+
+    assert.deepEqual(result, {
+      kind: 'valid',
+      configuration: {
+        ...defaultConfiguration,
+        risk: {
+          highPaths: ['**/migrations/**', 'src/auth/**'],
+          highLabels: ['security', 'payments'],
+        },
+      },
+    });
+  });
+
+  // STD-9
+  it('keeps the default for a risk key that is not given', () => {
+    const result = readConfiguration(lines('risk:', '  high_labels: [security]'));
+
+    assert.deepEqual(result, {
+      kind: 'valid',
+      configuration: {
+        ...defaultConfiguration,
+        risk: { highPaths: defaultRiskRules.highPaths, highLabels: ['security'] },
+      },
+    });
+  });
+
+  it('accepts an empty list and takes it to mean none', () => {
+    const result = readConfiguration(lines('risk:', '  high_paths: []'));
+
+    assert.deepEqual(result, {
+      kind: 'valid',
+      configuration: {
+        ...defaultConfiguration,
+        risk: { highPaths: [], highLabels: defaultRiskRules.highLabels },
+      },
+    });
+  });
+
+  // STD-8
+  it('names the key, its line and a suggestion for a misspelled risk key', () => {
+    const problems = problemsOf(lines('risk:', '  high_path: [src/auth/**]'));
+
+    assert.equal(problems.length, 1);
+    assert.equal(problems.at(0)?.line, 2);
+    assert.match(
+      problems.at(0)?.message ?? '',
+      /Unknown key "high_path" under "risk"\. Did you mean "high_paths"\?/,
+    );
+  });
+
+  // STD-8
+  it('reports a risk list that is a string', () => {
+    const problems = problemsOf(lines('risk:', '  high_labels: security'));
+
+    assert.deepEqual(problems, [
+      {
+        line: 2,
+        message: '"risk.high_labels" must be a list but found a string.',
+      },
+    ]);
+  });
+
+  it('reports a list entry that is not a string', () => {
+    const problems = problemsOf(lines('risk:', '  high_labels:', '    - security', '    - 42'));
+
+    assert.deepEqual(problems, [
+      {
+        line: 4,
+        message: '"risk.high_labels[1]" must be a non-empty string but found a number.',
+      },
+    ]);
+  });
+
+  it('reports an empty string in a list', () => {
+    const problems = problemsOf(lines('risk:', "  high_labels: ['']"));
+
+    assert.equal(problems.at(0)?.line, 2);
+    assert.match(
+      problems.at(0)?.message ?? '',
+      /"risk.high_labels\[0\]" must be a non-empty string/,
+    );
+  });
+
+  it('reports a risk section that is not a mapping', () => {
+    const problems = problemsOf(lines('risk: high'));
+
+    assert.equal(problems.at(0)?.line, 1);
+    assert.match(problems.at(0)?.message ?? '', /"risk" must be a mapping of settings/);
+  });
+
+  // S-3
+  it('reports a path pattern that is absolute', () => {
+    const problems = problemsOf(lines('risk:', "  high_paths: ['/etc/**']"));
+
+    assert.equal(problems.at(0)?.line, 2);
+    assert.match(problems.at(0)?.message ?? '', /"risk.high_paths\[0\]" must be a relative path/);
+  });
+
+  // S-3
+  it('reports a path pattern with a ".." segment', () => {
+    const problems = problemsOf(lines('risk:', "  high_paths: ['src/../../secrets/**']"));
+
+    assert.equal(problems.at(0)?.line, 2);
+    assert.match(
+      problems.at(0)?.message ?? '',
+      /"risk.high_paths\[0\]" must stay inside the repository/,
+    );
+  });
+
+  it('reports a path pattern that the glob matcher cannot read', () => {
+    const problems = problemsOf(lines('risk:', `  high_paths: ['${'x'.repeat(70_000)}']`));
+
+    assert.deepEqual(problems, [
+      {
+        line: 2,
+        message:
+          '"risk.high_paths" has a pattern tudun cannot read. Write it as a glob such as src/auth/** or **/migrations/**.',
+      },
+    ]);
   });
 
   // STD-10
