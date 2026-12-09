@@ -1,4 +1,7 @@
-import { tudunBlockStart, type ObsidianTask } from './parse-tasks.ts';
+import { tudunBlockEnd, tudunBlockStart, type ObsidianTask } from './parse-tasks.ts';
+
+/** The end marker without its quote mark, which a line of the text would turn into the marker. */
+const endMarkerText = tudunBlockEnd.slice('> '.length);
 
 /**
  * Returns the note with tudun's words as a quote block beneath the task (SRC-11):
@@ -7,7 +10,20 @@ import { tudunBlockStart, type ObsidianTask } from './parse-tasks.ts';
  */
 export function replaceTudunBlock(noteText: string, task: ObsidianTask, text: string): string {
   const lineEnding = /\r?\n/.exec(noteText)?.[0] ?? '\n';
-  const blockLines = formatBlock(text, task.bodyIndentation);
+  return rewrite(noteText, task, formatBlock(text, task.bodyIndentation), lineEnding);
+}
+
+/** Returns the note without the task's tudun block. Every other line stays as it was. */
+export function removeTudunBlock(noteText: string, task: ObsidianTask): string {
+  return rewrite(noteText, task, [], '');
+}
+
+function rewrite(
+  noteText: string,
+  task: ObsidianTask,
+  blockLines: readonly string[],
+  lineEnding: string,
+): string {
   const output: string[] = [];
 
   // Splitting after each "\n" keeps every line's own ending, so it can be written back unchanged.
@@ -16,7 +32,7 @@ export function replaceTudunBlock(noteText: string, task: ObsidianTask, text: st
     if (task.tudunBlock !== undefined && isBetween(lineNumber, task.tudunBlock)) {
       continue;
     }
-    if (lineNumber !== task.bodyEndLine) {
+    if (blockLines.length === 0 || lineNumber !== task.bodyEndLine) {
       output.push(line);
     } else if (line.endsWith('\n')) {
       output.push(line, ...blockLines.map((blockLine) => blockLine + lineEnding));
@@ -32,12 +48,17 @@ function isBetween(lineNumber: number, range: { firstLine: number; lastLine: num
   return lineNumber >= range.firstLine && lineNumber <= range.lastLine;
 }
 
-/** `> **tudun:** first line`, then `> line` for each further line and a bare `>` for a blank one. */
+/**
+ * `> **tudun:** first line`, then `> line` for each further line and a bare `>`
+ * for a blank one, then the end marker. The end marker is what tells reading
+ * where the block stops, so a line of the text that looks like it is blanked.
+ */
 function formatBlock(text: string, indentation: string): string[] {
-  return text
+  const lines = text
     .trimEnd()
     .split(/\r?\n/)
     .map((line, index) =>
-      `${indentation}${index === 0 ? `${tudunBlockStart} ` : '> '}${line}`.trimEnd(),
+      `${indentation}${index === 0 ? `${tudunBlockStart} ` : '> '}${line.replaceAll(endMarkerText, '')}`.trimEnd(),
     );
+  return [...lines, `${indentation}${tudunBlockEnd}`];
 }

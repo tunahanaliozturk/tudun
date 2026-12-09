@@ -85,6 +85,8 @@ interface UpdateStep {
   /** Finishes "gh could not ...", for the failure message. */
   readonly doing: string;
   readonly arguments: readonly string[];
+  /** A failure whose error output holds this text means the step's work was already done. */
+  readonly fineWhenItSays?: string;
 }
 
 type RepositoryReading =
@@ -195,6 +197,9 @@ export function createGithubSource(
           environmentNames: githubCommandEnvironmentNames,
           timeoutMilliseconds,
         });
+        if (alreadyDone(result, step)) {
+          continue;
+        }
         const problem = describeStepProblem(result, step, workItem.id);
         if (problem !== undefined) {
           return { kind: 'failed', reason: problem };
@@ -209,6 +214,15 @@ export function createGithubSource(
  * tudun writes only where the item came from (S-10). Returns the place to
  * write, or the reason there is none.
  */
+function alreadyDone(result: CommandResult, step: UpdateStep): boolean {
+  return (
+    step.fineWhenItSays !== undefined &&
+    result.kind === 'finished' &&
+    result.exitCode !== 0 &&
+    result.stderr.includes(step.fineWhenItSays)
+  );
+}
+
 function locateIssue(workItem: WorkItem, repositories: readonly string[]): IssueLocation | string {
   if (workItem.source !== 'github') {
     return `The item ${workItem.id} came from "${workItem.source}", not from github, so the github source will not write to it.`;
@@ -240,10 +254,11 @@ function updateSteps(location: IssueLocation, update: ItemUpdate): readonly Upda
       label,
       '--repo',
       repository,
-      '--force',
       '--description',
       stateLabelDescription,
     ],
+    // Without --force gh refuses to touch a label that exists, so a colour the team chose stays.
+    fineWhenItSays: 'already exists',
   }));
   const otherLabels = Object.entries(stateLabels)
     .filter(([state]) => state !== update.state)

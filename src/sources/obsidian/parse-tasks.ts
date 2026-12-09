@@ -31,6 +31,12 @@ export interface TudunBlockLocation {
 /** What the first line of tudun's block starts with. Every further line starts with `>`. */
 export const tudunBlockStart = '> **tudun:**';
 
+/**
+ * The last line of every block tudun writes, at the block's indentation. A `>`
+ * line after it belongs to the user, so it is body text and is never removed.
+ */
+export const tudunBlockEnd = '> <!-- /tudun -->';
+
 const openTaskPattern = /^(\s*)[-*+] \[ \] (.*)$/;
 const fencePattern = /^\s*(`{3,}|~{3,})/;
 // These patterns run over text a stranger wrote (S-1). Each part can match in
@@ -39,7 +45,9 @@ const repositoryFieldPattern = /\[repository::[ \t]*([^\]\s]+)[ \t]*\]/;
 const blockIdPattern = /\s\^([A-Za-z0-9-]+)\s*$/;
 /** A whole link, capturing its target and, when it has one, the words shown in its place. */
 const wikilinkTextPattern = /\[\[([^\][|]*)(?:\|([^\][]*))?\]\]/g;
-const wikilinkPattern = /\[\[([^\][|#]*)[^\][]*\]\]/;
+// The target stops at `|` or `#`, and only then may the rest of the link follow,
+// so no two parts can match the same characters.
+const wikilinkPattern = /\[\[([^\][|#]*)(?:[|#][^\][]*)?\]\]/;
 const tabWidth = 4;
 // Obsidian tags may contain letters, digits, underscore, hyphen and slash.
 const tagCharacters = String.raw`[\p{L}\p{N}_/-]`;
@@ -213,8 +221,11 @@ function isIn(range: LineRange, index: number): boolean {
 }
 
 /**
- * Finds what tudun wrote: a line that starts a quote with `**tudun:**` and the
- * lines of the same quote right after it. A quote the user wrote stays text.
+ * Finds what tudun wrote: from a line that starts with `> **tudun:**` to the end
+ * marker at the same indentation, both included. A block without an end marker
+ * (written before the marker existed, or edited by the user) is the start line
+ * and the `>` lines right after it at that indentation. A quote the user wrote
+ * stays text.
  */
 function findTudunBlocks(rawLines: readonly string[]): LineRange[] {
   const blocks: LineRange[] = [];
@@ -224,14 +235,29 @@ function findTudunBlocks(rawLines: readonly string[]): LineRange[] {
       index += 1;
       continue;
     }
-    let last = index;
-    while ((rawLines[last + 1] ?? '').trimStart().startsWith('>')) {
-      last += 1;
-    }
+    const last = lastLineOfBlock(rawLines, index);
     blocks.push({ first: index, last });
     index = last + 1;
   }
   return blocks;
+}
+
+function lastLineOfBlock(rawLines: readonly string[], first: number): number {
+  const width = indentationWidth(leadingWhitespace(rawLines[first] ?? ''));
+  let last = first;
+  for (let index = first + 1; index < rawLines.length; index += 1) {
+    const line = rawLines[index] ?? '';
+    const text = line.trimStart();
+    if (indentationWidth(leadingWhitespace(line)) !== width || !text.startsWith('>')) {
+      break;
+    }
+    last = index;
+    if (text.trimEnd() === tudunBlockEnd) {
+      return last;
+    }
+  }
+  // No end marker before the quote ended: only the quote lines seen so far.
+  return last;
 }
 
 /**

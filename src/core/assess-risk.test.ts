@@ -73,13 +73,108 @@ describe('assessRisk', () => {
     assert.deepEqual(assessment.reasons, ['It names the path src/auth, which matches **/auth/**.']);
   });
 
-  it('skips a link even when its path would match', () => {
+  // PLN-9
+  describe('links', () => {
+    it('reads the path of a GitHub file link without owner, repository and branch', () => {
+      const assessment = assessRisk(
+        workItem({ body: 'See https://github.com/acme/shop/blob/main/src/auth/login.ts now.' }),
+        rules,
+      );
+
+      assert.deepEqual(assessment, {
+        riskClass: 'high',
+        reasons: ['It names the path src/auth/login.ts, which matches **/auth/**.'],
+      });
+    });
+
+    for (const kind of ['tree', 'raw', 'blame', 'edit']) {
+      it(`reads a GitHub ${kind} link like a blob link`, () => {
+        const assessment = assessRisk(
+          workItem({ body: `https://github.com/acme/shop/${kind}/v1.2/src/auth/login.ts` }),
+          rules,
+        );
+
+        assert.deepEqual(assessment.reasons, [
+          'It names the path src/auth/login.ts, which matches **/auth/**.',
+        ]);
+      });
+    }
+
+    it('drops the query and the fragment of a link', () => {
+      const assessment = assessRisk(
+        workItem({
+          body: 'https://github.com/acme/shop/blob/main/src/auth/login.ts?plain=1#L10-L20',
+        }),
+        rules,
+      );
+
+      assert.deepEqual(assessment.reasons, [
+        'It names the path src/auth/login.ts, which matches **/auth/**.',
+      ]);
+    });
+
+    it('keeps the path of a link that is not a GitHub file link', () => {
+      const assessment = assessRisk(
+        workItem({ body: 'See https://example.test/src/auth/login.ts for details.' }),
+        rules,
+      );
+
+      assert.deepEqual(assessment.reasons, [
+        'It names the path src/auth/login.ts, which matches **/auth/**.',
+      ]);
+    });
+
+    it('does not match the owner or the repository name of a link', () => {
+      const assessment = assessRisk(
+        workItem({ body: 'https://github.com/auth/auth/blob/main/README.md' }),
+        rules,
+      );
+
+      assert.deepEqual(assessment, { riskClass: 'normal', reasons: [] });
+    });
+
+    it('ignores a link with no path', () => {
+      const assessment = assessRisk(
+        workItem({
+          body: 'https://example.test and https://example.test/ and https://auth.test/?a=b',
+        }),
+        { highPaths: ['**'], highLabels: [] },
+      );
+
+      assert.deepEqual(assessment, { riskClass: 'normal', reasons: [] });
+    });
+
+    it('reads a link in a Markdown link and ends it at the closing bracket', () => {
+      const assessment = assessRisk(
+        workItem({ body: '[login](https://github.com/acme/shop/blob/main/src/auth/login.ts).' }),
+        rules,
+      );
+
+      assert.deepEqual(assessment.reasons, [
+        'It names the path src/auth/login.ts, which matches **/auth/**.',
+      ]);
+    });
+  });
+
+  it('removes a leading slash before matching', () => {
     const assessment = assessRisk(
-      workItem({ body: 'See https://example.test/src/auth/login.ts for details.' }),
+      workItem({ body: 'Edit /.github/workflows/ci.yml today' }),
       rules,
     );
 
-    assert.deepEqual(assessment, { riskClass: 'normal', reasons: [] });
+    assert.equal(assessment.riskClass, 'high');
+    assert.equal(assessment.reasons.length, 1);
+  });
+
+  it('ignores case when matching a path against a pattern and shows both as written', () => {
+    const assessment = assessRisk(workItem({ body: 'Look at Src/AUTH/Login.ts' }), {
+      highPaths: ['**/Auth/**'],
+      highLabels: [],
+    });
+
+    assert.deepEqual(assessment.reasons, [
+      'It names the path Src/AUTH/Login.ts, which matches **/Auth/**.',
+    ]);
   });
 
   it('reads a Windows path with backslashes', () => {

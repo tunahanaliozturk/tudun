@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
 import { checkStructure } from './check-structure.ts';
+import { parseTicketTemplate } from './ticket-template.ts';
 import type { TemplatePart } from './triage-verdict.ts';
 import type { WorkItem } from './work-item.ts';
 
@@ -20,8 +22,8 @@ function workItemWithBody(body: string): WorkItem {
   return { id: 'acme/shop#1', source: 'github', title: 'Fix it', body, labels: [], comments: [] };
 }
 
-function missingParts(body: string): string[] {
-  const verdict = checkStructure(workItemWithBody(body), parts);
+function missingParts(body: string, templateParts: readonly TemplatePart[] = parts): string[] {
+  const verdict = checkStructure(workItemWithBody(body), templateParts);
   return verdict.kind === 'needsInformation'
     ? verdict.questions.map((question) => question.part)
     : [];
@@ -295,5 +297,257 @@ describe('checkStructure', () => {
     const body = `${' '.repeat(200_000)}## Goal\n${completeWithHeadings}`;
 
     assert.deepEqual(checkStructure(workItemWithBody(body), parts), { kind: 'ready' });
+  });
+
+  describe('placeholder text', () => {
+    const allParts = ['Goal', 'Acceptance criteria', 'Scope', 'Affected area'];
+
+    it('treats an empty GitHub issue form as missing every part', () => {
+      const body = allParts.map((name) => `### ${name}\n\n_No response_`).join('\n\n');
+
+      assert.deepEqual(missingParts(body), allParts);
+    });
+
+    it('reads _No response_ in any case, with surrounding space', () => {
+      const body = ['## Goal', '  _no RESPONSE_  ', '## Scope', 'x'].join('\n');
+
+      assert.deepEqual(missingParts(body), ['Goal', 'Acceptance criteria', 'Affected area']);
+    });
+
+    it('treats headings with only an HTML comment beneath as missing', () => {
+      const body = allParts.map((name) => `## ${name}\n<!-- describe the goal -->`).join('\n');
+
+      assert.deepEqual(missingParts(body), allParts);
+    });
+
+    it('treats every line inside a multi-line HTML comment as not content', () => {
+      const body = [
+        '## Goal',
+        '<!--',
+        'say what you want',
+        'in detail',
+        '-->',
+        '## Scope',
+        'x',
+      ].join('\n');
+
+      assert.deepEqual(missingParts(body), ['Goal', 'Acceptance criteria', 'Affected area']);
+    });
+
+    it('counts text after a closed HTML comment as content', () => {
+      const body = ['## Goal', '<!-- hint -->', 'Land on the page.'].join('\n');
+
+      assert.equal(missingParts(body).includes('Goal'), false);
+    });
+
+    it('does not read a heading inside an HTML comment as the start of a section', () => {
+      const body = ['## Goal', 'x', '<!--', '## Scope', 'text', '-->'].join('\n');
+
+      assert.equal(missingParts(body).includes('Scope'), true);
+    });
+
+    it('treats the ticket template pasted unchanged as missing every part', () => {
+      const template = readFileSync(
+        new URL('../../templates/ticket-template.md', import.meta.url),
+        'utf8',
+      );
+
+      assert.deepEqual(missingParts(template, parseTicketTemplate(template)), allParts);
+    });
+
+    it('treats the template pasted unchanged with Windows line endings as missing every part', () => {
+      const template = readFileSync(
+        new URL('../../templates/ticket-template.md', import.meta.url),
+        'utf8',
+      ).replaceAll('\n', '\r\n');
+
+      assert.deepEqual(missingParts(template, parseTicketTemplate(template)), allParts);
+    });
+
+    it('treats the guidance, one sentence of it, or the example as not content', () => {
+      const body = [
+        '## Goal',
+        'What should be different?',
+        '## Acceptance criteria',
+        'THE checks   that say it is finished.',
+        '## Scope',
+        'Example: Signing in ends on /orders.',
+        '## Affected area',
+        'Where the change lands.',
+      ].join('\n');
+
+      assert.deepEqual(missingParts(body), ['Goal', 'Acceptance criteria', 'Affected area']);
+    });
+
+    it('treats a sentence of a longer guidance as not content', () => {
+      const twoSentences: readonly TemplatePart[] = [
+        { name: 'Goal', guidance: 'What should change? Say why it matters.', example: 'A. B.' },
+      ];
+
+      const verdict = checkStructure(
+        workItemWithBody('## Goal\nSay why it matters.\nB.'),
+        twoSentences,
+      );
+
+      assert.equal(verdict.kind, 'needsInformation');
+    });
+
+    it('treats a line starting with > as not content', () => {
+      const body = ['## Goal', '> To answer: what should change?'].join('\n');
+
+      assert.equal(missingParts(body).includes('Goal'), true);
+    });
+
+    it('treats a label whose text is the guidance as missing', () => {
+      const body = ['Goal: What should be different?', 'Scope: x'].join('\n');
+
+      assert.equal(missingParts(body).includes('Goal'), true);
+    });
+
+    it('does not let a part use the guidance of another part as content', () => {
+      const body = ['## Goal', 'Where the change lands.'].join('\n');
+
+      assert.equal(missingParts(body).includes('Goal'), false);
+    });
+
+    it('does not count the text under an unnamed heading of the same level as content', () => {
+      const body = [
+        '## Goal',
+        'x',
+        '## Acceptance criteria',
+        'x',
+        '## Scope',
+        'x',
+        '## Affected area',
+        '## Target repository',
+        'acme/shop',
+      ].join('\n');
+
+      assert.deepEqual(missingParts(body), ['Affected area']);
+    });
+  });
+
+  describe('code fences', () => {
+    it('closes a four-backtick fence only with at least four backticks', () => {
+      const body = [
+        '## Goal',
+        'x',
+        '````markdown',
+        '```',
+        '## Acceptance criteria',
+        'pasted example',
+        '```',
+        '````',
+        '## Scope',
+        'x',
+        '## Affected area',
+        'x',
+      ].join('\n');
+
+      assert.deepEqual(missingParts(body), ['Acceptance criteria']);
+    });
+
+    it('closes a tilde fence only with tildes', () => {
+      const body = [
+        '## Goal',
+        'x',
+        '~~~',
+        '```',
+        '## Acceptance criteria',
+        'text',
+        '~~~',
+        '## Scope',
+        'x',
+        '## Affected area',
+        'x',
+      ].join('\n');
+
+      assert.deepEqual(missingParts(body), ['Acceptance criteria']);
+    });
+
+    it('closes a fence with a longer run of the same character', () => {
+      const body = [
+        '## Goal',
+        '```',
+        'code',
+        '`````',
+        '## Acceptance criteria',
+        'x',
+        '## Scope',
+        'x',
+        '## Affected area',
+        'x',
+      ].join('\n');
+
+      assert.deepEqual(missingParts(body), []);
+    });
+  });
+
+  describe('common heading shapes', () => {
+    const rest = ['## Acceptance criteria', 'x', '## Scope', 'x', '## Affected area', 'x'];
+
+    it('reads the text after a colon in a heading as content', () => {
+      const body = ['## Goal: make login fast', ...rest].join('\n');
+
+      assert.deepEqual(missingParts(body), []);
+    });
+
+    it('treats a heading with a colon and no text after it as an empty part', () => {
+      const body = ['## Goal:', ...rest].join('\n');
+
+      assert.deepEqual(missingParts(body), ['Goal']);
+    });
+
+    it('starts a section at a bold line with no colon', () => {
+      const body = [
+        '**Goal**',
+        'Make login fast.',
+        '**Acceptance criteria**',
+        'x',
+        '**Scope**',
+        'x',
+        '- **Affected area**',
+        'x',
+      ].join('\n');
+
+      assert.deepEqual(missingParts(body), []);
+    });
+
+    it('treats a bold line with no colon and nothing beneath as missing', () => {
+      const body = ['**Goal**', '', ...rest].join('\n');
+
+      assert.deepEqual(missingParts(body), ['Goal']);
+    });
+
+    it('starts a section at a setext heading underlined with equals signs or dashes', () => {
+      const body = [
+        'Goal',
+        '====',
+        'Make login fast.',
+        'Acceptance criteria',
+        '-------',
+        'x',
+        'Scope',
+        '=',
+        'x',
+        'Affected area',
+        '---',
+        'x',
+      ].join('\n');
+
+      assert.deepEqual(missingParts(body), []);
+    });
+
+    it('treats a setext heading with nothing beneath as missing', () => {
+      const body = ['Goal', '===', ...rest].join('\n');
+
+      assert.deepEqual(missingParts(body), ['Goal']);
+    });
+
+    it('does not read an underline as content', () => {
+      const body = ['Goal', '---', 'Acceptance criteria', '---', 'x'].join('\n');
+
+      assert.equal(missingParts(body).includes('Goal'), true);
+    });
   });
 });

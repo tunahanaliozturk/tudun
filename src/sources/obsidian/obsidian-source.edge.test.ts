@@ -212,6 +212,7 @@ describe('postUpdate', () => {
         '    > **tudun:** This is not ready to build yet. 1 thing is missing:',
         '    >',
         '    > 1. **Acceptance criteria**: Add it.',
+        '    > <!-- /tudun -->',
         '- [ ] Next',
         '',
       ].join('\n'),
@@ -230,7 +231,13 @@ describe('postUpdate', () => {
 
     assert.equal(
       await readNoteFile(),
-      ['  - [ ] #tudun Fix it', '      > **tudun:** Hello.', '- [ ] Next', ''].join('\n'),
+      [
+        '  - [ ] #tudun Fix it',
+        '      > **tudun:** Hello.',
+        '      > <!-- /tudun -->',
+        '- [ ] Next',
+        '',
+      ].join('\n'),
     );
   });
 
@@ -244,7 +251,10 @@ describe('postUpdate', () => {
       }),
     );
 
-    assert.equal(await readNoteFile(), '- [ ] #tudun Fix it\n    Goal: one.\n    > **tudun:** Hi.');
+    assert.equal(
+      await readNoteFile(),
+      '- [ ] #tudun Fix it\n    Goal: one.\n    > **tudun:** Hi.\n    > <!-- /tudun -->',
+    );
   });
 
   it('changes no line of the note outside the block', async () => {
@@ -268,7 +278,7 @@ describe('postUpdate', () => {
     expectWritten(await createSource().postUpdate(await firstItem(), askForInformation));
 
     const afterLines = (await readNoteFile()).split('\n');
-    const blockLength = question.split('\n').length;
+    const blockLength = question.split('\n').length + 1;
     // The block goes after "    More." which is line 7 of the note.
     assert.deepEqual(
       [...afterLines.slice(0, 7), ...afterLines.slice(7 + blockLength)],
@@ -286,7 +296,10 @@ describe('postUpdate', () => {
 
     const after = await readNoteFile();
     assert.equal(/(?<!\r)\n/.test(after), false);
-    assert.match(after, /\r\n {4}> 1\. \*\*Acceptance criteria\*\*: Add it\.\r\n- \[ \] Next\r\n$/);
+    assert.match(
+      after,
+      /\r\n {4}> 1\. \*\*Acceptance criteria\*\*: Add it\.\r\n {4}> <!-- \/tudun -->\r\n- \[ \] Next\r\n$/,
+    );
   });
 
   it('replaces the block of an earlier update and does not stack a second one', async () => {
@@ -300,7 +313,7 @@ describe('postUpdate', () => {
 
     assert.equal(
       await readNoteFile(),
-      '- [ ] #tudun Fix it\n    Goal: one.\n    > **tudun:** Second.\n- [ ] Next\n',
+      '- [ ] #tudun Fix it\n    Goal: one.\n    > **tudun:** Second.\n    > <!-- /tudun -->\n- [ ] Next\n',
     );
   });
 
@@ -317,7 +330,10 @@ describe('postUpdate', () => {
       }),
     );
 
-    assert.equal(await readNoteFile(), '- [ ] #tudun Fix it\n  > **tudun:** Second.\n- [ ] Next\n');
+    assert.equal(
+      await readNoteFile(),
+      '- [ ] #tudun Fix it\n  > **tudun:** Second.\n  > <!-- /tudun -->\n- [ ] Next\n',
+    );
   });
 
   // TRI-7: tudun's own writing must not look like an edit by a person.
@@ -467,8 +483,91 @@ describe('postUpdate', () => {
 
     assert.equal(
       await readNoteFile(),
-      '- [ ] Plan\n  - [ ] #tudun Nested task\n        deep text\n        > **tudun:** Hi.\n  - [ ] sibling\n',
+      '- [ ] Plan\n  - [ ] #tudun Nested task\n        deep text\n        > **tudun:** Hi.\n        > <!-- /tudun -->\n  - [ ] sibling\n',
     );
+  });
+
+  it('keeps exactly one block for a task and one for its nested task however often each is updated', async () => {
+    await writeNote(
+      'tasks.md',
+      '- [ ] #tudun Parent\n    Goal.\n    - [ ] #tudun Child\n        child text\n',
+    );
+    const source = createSource();
+
+    for (const text of ['First.', 'Second.']) {
+      const [parent, child] = await itemsOfNote();
+      if (parent === undefined || child === undefined) {
+        assert.fail('expected two tasks');
+      }
+      expectWritten(await source.postUpdate(parent, { state: 'needsInformation', text }));
+      expectWritten(await source.postUpdate(child, { state: 'needsInformation', text }));
+    }
+
+    assert.equal(
+      await readNoteFile(),
+      [
+        '- [ ] #tudun Parent',
+        '    Goal.',
+        '    - [ ] #tudun Child',
+        '        child text',
+        '        > **tudun:** Second.',
+        '        > <!-- /tudun -->',
+        '    > **tudun:** Second.',
+        '    > <!-- /tudun -->',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('leaves a quote the user wrote directly beneath the block as it was and reads it as body', async () => {
+    await writeNote(
+      'tasks.md',
+      '- [ ] #tudun Fix it\n    Goal: one.\n    > **tudun:** Old.\n    > <!-- /tudun -->\n    > my own quote\n',
+    );
+    const before = await firstItem();
+
+    expectWritten(await createSource().postUpdate(before, askForInformation));
+
+    const note = await readNoteFile();
+    assert.ok(note.includes('\n    > my own quote\n'));
+    assert.equal(note.split('**tudun:**').length - 1, 1);
+    assert.equal(before.body, 'Goal: one.\n> my own quote');
+    assert.deepEqual(await firstItem(), before);
+  });
+
+  // SRC-11
+  it('removes the block of a task that is now ready and leaves every other line alone', async () => {
+    await writeNote(
+      'tasks.md',
+      '- [ ] #tudun Fix it\r\n    Goal: one.\r\n    > **tudun:** Old.\r\n    > <!-- /tudun -->\r\n- [ ] Next\r\n',
+    );
+
+    expectWritten(await createSource().postUpdate(await firstItem(), { state: 'ready' }));
+
+    assert.equal(await readNoteFile(), '- [ ] #tudun Fix it\r\n    Goal: one.\r\n- [ ] Next\r\n');
+  });
+
+  it('keeps the block when an update without text is for a state other than ready', async () => {
+    const note = '- [ ] #tudun Fix it\n    > **tudun:** Old.\n    > <!-- /tudun -->\n';
+    await writeNote('tasks.md', note);
+
+    expectWritten(await createSource().postUpdate(await firstItem(), { state: 'outOfScope' }));
+
+    assert.equal(await readNoteFile(), note);
+  });
+
+  it('writes nothing under another task when the note changed between reading and writing', async () => {
+    await writeNote('tasks.md', '- [ ] #tudun Same\n    one\n- [ ] #tudun Same\n    two\n');
+    const first = await firstItem();
+    const changed = '- [x] #tudun Same\n    one\n- [ ] #tudun Same\n    two\n';
+    await writeNote('tasks.md', changed);
+
+    const reason = failureReasonOf(await createSource().postUpdate(first, askForInformation));
+
+    assert.match(reason, /changed since tudun read it/);
+    assert.match(reason, /next run/);
+    assert.equal(await readNoteFile(), changed);
+    assert.deepEqual(await readdir(path.join(directory, 'vault')), ['tasks.md']);
   });
 
   it('writes to the right task when two tasks share a note', async () => {
@@ -484,7 +583,7 @@ describe('postUpdate', () => {
 
     assert.equal(
       await readNoteFile(),
-      '- [ ] #tudun First\n    one\n- [ ] #tudun Second\n    two\n    > **tudun:** Hi.\n',
+      '- [ ] #tudun First\n    one\n- [ ] #tudun Second\n    two\n    > **tudun:** Hi.\n    > <!-- /tudun -->\n',
     );
   });
 });

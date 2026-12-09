@@ -79,11 +79,18 @@ export async function runTriageCommand(
       continue;
     }
     lines.push(...describeVerdict(outcome));
+    if (outcome.alreadySaid) {
+      lines.push(
+        '    The item changed, and tudun has said this already. Nothing was written again.',
+      );
+    }
     if (options.dryRun) {
       continue;
     }
 
-    const written = await writeVerdict(outcome, sources);
+    const written: UpdateResult = outcome.alreadySaid
+      ? { kind: 'written' }
+      : await writeVerdict(outcome, sources);
     if (written.kind === 'written') {
       // ponytail: entries for items that are gone are never removed; prune when the file gets big.
       memory.set(memoryKeyOf(outcome.workItem), rememberedFrom(outcome));
@@ -205,5 +212,5 @@ function updateFor(verdict: Verdict): ItemUpdate {
 }
 
 function rememberedFrom(outcome: JudgedOutcome): RememberedVerdict {
-  return { revision: outcome.revision, verdict: outcome.verdict.kind };
+  return { revision: outcome.revision, verdict: outcome.verdict.kind, said: outcome.said };
 }
