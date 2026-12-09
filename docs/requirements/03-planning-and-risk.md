@@ -39,6 +39,10 @@ An issue asks for a new column on the orders table. Because it touches a migrati
 - *Given* a waiting plan, *when* a person refuses it with a reason, *then* a new plan is written that addresses the reason.
 - *Given* a build that changed a high-risk path absent from the plan, *when* the pull request is opened, *then* its description points this out.
 
+## Built so far
+
+M2 builds PLN-8 and PLN-9 for the item's own text: `tudun triage` classes an item as high risk when it carries a label listed in `risk.high_labels` or names a path that matches a pattern in `risk.high_paths`, and prints the rule that matched. Planning and the rest of the risk rules are built in M3.
+
 ## Out of scope
 
 - Deciding who is allowed to approve a plan. tudun accepts a reply from anyone who can comment on the source item. Who can merge is decided by the host's own rules.

@@ -52,7 +52,7 @@ Ayla keeps her tasks in an Obsidian vault and her team's bugs in GitHub issues. 
 
 ## Built so far
 
-M1 builds the reading half: SRC-2, SRC-3, SRC-6 to SRC-10, SRC-12 and SRC-14 to SRC-17. Writing back (SRC-1 in full, SRC-4, SRC-11, SRC-13) and handling an item once (SRC-5) are built in M2 and M3, with the first code that needs them.
+M1 builds the reading half: SRC-2, SRC-3, SRC-6 to SRC-10, SRC-12 and SRC-14 to SRC-17. M2 builds writing back: SRC-1 in full, SRC-4, SRC-11 and SRC-13. In an Obsidian note tudun writes one quote block beneath the task, starting `> **tudun:**`, and replaces that block on the next update. On a GitHub issue it sets one of the labels `tudun: needs information`, `tudun: ready` and `tudun: out of scope`, and adds a comment. What tudun wrote itself is left out when the item is read again. Handling an item once (SRC-5) is built in M3, with the first code that starts work.
 
 ## Open questions
 
