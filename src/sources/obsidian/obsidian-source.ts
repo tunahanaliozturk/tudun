@@ -1,10 +1,19 @@
-import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
+import { readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { asRecord } from '../../core/as-record.ts';
 import type { ObsidianConfiguration } from '../../core/configuration.ts';
-import type { Source, SourceReading, WorkItem } from '../../core/work-item.ts';
+import { redactSecrets } from '../../core/secrets.ts';
+import type {
+  ItemUpdate,
+  Source,
+  SourceReading,
+  UpdateResult,
+  WorkItem,
+} from '../../core/work-item.ts';
 import { parseTasks, type ObsidianTask } from './parse-tasks.ts';
+import { replaceTudunBlock } from './tudun-block.ts';
 
 type Attempt<Value> =
   | { readonly kind: 'done'; readonly value: Value }
@@ -18,7 +27,10 @@ interface Vault {
   readonly readNote: (notePath: string) => Promise<Attempt<string>>;
 }
 
-/** Reads the tagged tasks of an Obsidian vault as work items (SRC-2, SRC-3, SRC-10). */
+/**
+ * Reads the tagged tasks of an Obsidian vault as work items and writes tudun's
+ * words back beneath them (SRC-2, SRC-3, SRC-10, SRC-11).
+ */
 export function createObsidianSource(
   configuration: ObsidianConfiguration,
   baseDirectory: string,
@@ -26,6 +38,7 @@ export function createObsidianSource(
   return {
     name: 'obsidian',
     readWorkItems: () => readVault(configuration, baseDirectory),
+    postUpdate: (workItem, update) => writeUpdate(configuration, baseDirectory, workItem, update),
   };
 }
 
@@ -120,23 +133,40 @@ async function readWorkItemsFromNote(vault: Vault, notePath: string): Promise<At
   }
 
   const workItems: WorkItem[] = [];
-  const idCounts = new Map<string, number>();
-  for (const task of parseTasks(note.value, vault.tag)) {
+  for (const { id, task } of identifyTasks(notePath, note.value, vault.tag)) {
     const body = await bodyOfTask(vault, task);
     if (body.kind === 'failed') {
       return body;
     }
-    const id = uniqueId(taskId(notePath, task), idCounts);
     workItems.push({
       id,
       source: 'obsidian',
       title: task.title,
       body: body.value,
       labels: task.labels,
+      // A person answers tudun by editing the task's text, so there are no comments.
+      comments: [],
       ...(task.repository === undefined ? {} : { repository: task.repository }),
     });
   }
   return { kind: 'done', value: workItems };
+}
+
+interface IdentifiedTask {
+  readonly id: string;
+  readonly task: ObsidianTask;
+}
+
+/**
+ * The one place a task gets its id. Reading and writing both use it, so the
+ * task tudun writes under is the task it read (SRC-15).
+ */
+function identifyTasks(notePath: string, noteText: string, tag: string): IdentifiedTask[] {
+  const idCounts = new Map<string, number>();
+  return parseTasks(noteText, tag).map((task) => ({
+    id: uniqueId(taskId(notePath, task), idCounts),
+    task,
+  }));
 }
 
 // The id is built from the block id or the title, never the line number: line
@@ -183,6 +213,167 @@ function findLinkedNote(notePaths: readonly string[], target: string): string | 
     const withoutExtension = notePath.slice(0, -'.md'.length).toLowerCase();
     return matchesPath ? withoutExtension === wanted : withoutExtension.split('/').pop() === wanted;
   });
+}
+
+async function writeUpdate(
+  configuration: ObsidianConfiguration,
+  baseDirectory: string,
+  workItem: WorkItem,
+  update: ItemUpdate,
+): Promise<UpdateResult> {
+  // A state with no words has nowhere to show in a note: a note has no labels
+  // and no status, only text. There is nothing to write, and that is not a failure.
+  if (update.text === undefined || update.text.trim() === '') {
+    return { kind: 'written' };
+  }
+  if (workItem.source !== 'obsidian') {
+    return failed(
+      `The work item ${workItem.id} came from "${workItem.source}", not from Obsidian. tudun writes only where an item came from, so it wrote nothing.`,
+    );
+  }
+  const notePath = notePathOf(workItem.id);
+  if (notePath === undefined) {
+    return failed(
+      `The work item id ${workItem.id} has no note path in it (expected "path/to/note.md#...") so tudun cannot tell which note to write to. Nothing was written.`,
+    );
+  }
+  const vaultDirectory = path.resolve(baseDirectory, configuration.vault);
+  const note = await resolveNoteInVault(vaultDirectory, notePath);
+  if (note.kind === 'failed') {
+    return note;
+  }
+
+  const text = await readNoteForWriting(note.value, notePath);
+  if (text.kind === 'failed') {
+    return text;
+  }
+  const found = identifyTasks(notePath, text.value, configuration.tag).find(
+    (candidate) => candidate.id === workItem.id,
+  );
+  if (found === undefined) {
+    return failed(
+      `The task ${workItem.id} is no longer in the note ${notePath}, so tudun wrote nothing. It will look again on its next run.`,
+    );
+  }
+
+  const newText = replaceTudunBlock(text.value, found.task, redactSecrets(update.text));
+  return replaceNoteFile(note.value, newText);
+}
+
+function failed(reason: string): UpdateResult {
+  return { kind: 'failed', reason };
+}
+
+/** The part of an id before its last `#`, which is the note's path in the vault. */
+function notePathOf(id: string): string | undefined {
+  const separator = id.lastIndexOf('#');
+  return separator <= 0 ? undefined : id.slice(0, separator);
+}
+
+/**
+ * Finds the note to write and proves it is inside the vault (S-3): once by its
+ * path, and once after following links, so a link inside the vault that leads
+ * outside is refused too. Returns the real path of the note.
+ */
+async function resolveNoteInVault(
+  vaultDirectory: string,
+  notePath: string,
+): Promise<Attempt<string>> {
+  const refusal = `The note path ${notePath} is not a note inside the Obsidian vault at ${vaultDirectory}, so tudun wrote nothing.`;
+  const segments = notePath.split('/');
+  // The same notes that reading lists: Markdown files outside hidden folders.
+  // This also rules out `..` and an empty segment, which an absolute path leaves.
+  if (
+    !notePath.endsWith('.md') ||
+    segments.some((segment) => segment.startsWith('.') || segment === '')
+  ) {
+    return { kind: 'failed', reason: refusal };
+  }
+  const lexicalPath = path.resolve(vaultDirectory, ...segments);
+  if (!isInside(vaultDirectory, lexicalPath)) {
+    return { kind: 'failed', reason: refusal };
+  }
+
+  try {
+    const [realVault, realNote] = await Promise.all([
+      realpath(vaultDirectory),
+      realpath(lexicalPath),
+    ]);
+    return isInside(realVault, realNote)
+      ? { kind: 'done', value: realNote }
+      : { kind: 'failed', reason: `${refusal} It leads outside the vault by a link.` };
+  } catch (error) {
+    return {
+      kind: 'failed',
+      reason: `Cannot find the note ${notePath} in the Obsidian vault at ${vaultDirectory}: ${describeSystemError(error)}. tudun wrote nothing and will look again on its next run.`,
+    };
+  }
+}
+
+function isInside(parent: string, child: string): boolean {
+  const relative = path.relative(parent, child);
+  return (
+    relative !== '' &&
+    relative !== '..' &&
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative)
+  );
+}
+
+/** Reads the note again, and only when it is valid UTF-8, so writing it back cannot change a byte it did not mean to. */
+async function readNoteForWriting(realNote: string, notePath: string): Promise<Attempt<string>> {
+  try {
+    const bytes = await readFile(realNote);
+    // `ignoreBOM` keeps a leading byte order mark in the text, so it is written back.
+    return {
+      kind: 'done',
+      value: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
+    };
+  } catch (error) {
+    return {
+      kind: 'failed',
+      reason: `Cannot read the note ${notePath} to write to it: ${describeSystemError(error)}. tudun wrote nothing. Check that the note is UTF-8 text and that tudun may read it.`,
+    };
+  }
+}
+
+/**
+ * Writes the whole new text next to the note and renames it over the note, so
+ * the note is either as it was or complete, never half written. Note that a
+ * change made in the note between the read and the rename is lost.
+ */
+async function replaceNoteFile(realNote: string, newText: string): Promise<UpdateResult> {
+  const temporaryFile = path.join(
+    path.dirname(realNote),
+    `.tudun-${randomBytes(8).toString('hex')}.tmp`,
+  );
+  try {
+    const { mode } = await stat(realNote);
+    // The `wx` flag fails if the file exists, so tudun never writes over a file it did not create.
+    await writeFile(temporaryFile, newText, { flag: 'wx', mode: mode & 0o777 });
+    await rename(temporaryFile, realNote);
+    return { kind: 'written' };
+  } catch (error) {
+    const leftover = await removeTemporaryFile(temporaryFile);
+    return failed(
+      `Cannot write the note ${realNote}: ${describeSystemError(error)}. The note is unchanged.${leftover} Check that tudun may write in that folder and that no other program holds the note open.`,
+    );
+  }
+}
+
+async function removeTemporaryFile(temporaryFile: string): Promise<string> {
+  try {
+    await rm(temporaryFile, { force: true });
+    return '';
+  } catch (error) {
+    return ` The temporary file ${temporaryFile} could not be removed (${describeSystemError(error)}); delete it by hand.`;
+  }
+}
+
+/** The system error code (`EACCES`) when there is one, which says more than its message. */
+function describeSystemError(error: unknown): string {
+  const code = asRecord(error)?.code;
+  return typeof code === 'string' ? code : describeError(error);
 }
 
 function describeError(error: unknown): string {

@@ -1,8 +1,8 @@
-import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path';
 
-import { asRecord } from '../core/as-record.ts';
 import { defaultStandardsPaths, type StandardsPaths } from '../core/configuration.ts';
+import { errorCode, staysInsideWhenLinksAreFollowed } from '../edge/stays-inside.ts';
 
 export interface InitializationRequest {
   readonly repositoryDirectory: string;
@@ -90,37 +90,6 @@ async function initializeFile(
   return createFile(request.standards, target, absolutePath, path);
 }
 
-/**
- * Follows the links of the nearest directory that already exists above the
- * target, and checks that it is still inside the repository. Anything that
- * cannot be checked counts as outside (fail closed).
- */
-async function staysInsideWhenLinksAreFollowed(
-  root: string,
-  absolutePath: string,
-): Promise<boolean> {
-  try {
-    const realRoot = await realpath(root);
-    let directory = dirname(absolutePath);
-    for (;;) {
-      try {
-        const realDirectory = await realpath(directory);
-        const fromRoot = relative(realRoot, realDirectory);
-        return !fromRoot.startsWith('..') && !isAbsolute(fromRoot);
-      } catch (error) {
-        if (errorCode(error) !== 'ENOENT' || directory === dirname(directory)) {
-          return false;
-        }
-        // This directory does not exist yet, so tudun would create it. Look one level up.
-        directory = dirname(directory);
-      }
-    }
-  } catch {
-    // The repository directory itself cannot be resolved, so nothing about the target can be checked.
-    return false;
-  }
-}
-
 async function describeWhatWouldHappen(absolutePath: string, path: string): Promise<FileOutcome> {
   try {
     await lstat(absolutePath);
@@ -195,9 +164,4 @@ function failed(path: string, error: unknown): FileOutcome {
     path,
     reason: `Cannot create ${path}: the system reported ${code}. Check that the path can be written, then run tudun init again.`,
   };
-}
-
-function errorCode(error: unknown): string | undefined {
-  const code = asRecord(error)?.code;
-  return typeof code === 'string' ? code : undefined;
 }

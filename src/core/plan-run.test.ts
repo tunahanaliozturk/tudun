@@ -11,6 +11,7 @@ function workItem(overrides: Partial<WorkItem>): WorkItem {
     title: 'Fix it',
     body: '',
     labels: [],
+    comments: [],
     ...overrides,
   };
 }

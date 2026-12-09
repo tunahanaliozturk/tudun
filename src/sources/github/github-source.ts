@@ -1,7 +1,14 @@
 import { asRecord } from '../../core/as-record.ts';
 import type { GithubConfiguration } from '../../core/configuration.ts';
-import type { Source, SourceReading, WorkItem } from '../../core/work-item.ts';
-import type { RunCommand } from '../../edge/run-command.ts';
+import { redactSecrets } from '../../core/secrets.ts';
+import type {
+  ItemState,
+  ItemUpdate,
+  Source,
+  SourceReading,
+  WorkItem,
+} from '../../core/work-item.ts';
+import type { CommandResult, RunCommand } from '../../edge/run-command.ts';
 
 /**
  * The environment variable names `gh` needs to find its own configuration and
@@ -43,12 +50,41 @@ const maximumIssuesPerRepository = 200;
 
 const maximumErrorLineLength = 200;
 
+/** Ends every comment tudun writes, so a later read can tell it from a person's comment (TRI-7). */
+const tudunCommentMarker = '<!-- tudun -->';
+
+/** Every label tudun sets starts with this, so a read can leave them all out (TRI-7). */
+const tudunLabelPrefix = 'tudun:';
+
+const stateLabels: Readonly<Record<ItemState, string>> = {
+  needsInformation: 'tudun: needs information',
+  ready: 'tudun: ready',
+  outOfScope: 'tudun: out of scope',
+};
+
+const stateLabelDescription = 'Set by tudun';
+
+/** `owner/name#number`, with digits only after the `#`. Each part is bounded by `#`, so the match is linear. */
+const issueIdPattern = /^([^#]+)#([0-9]+)$/;
+
 interface Issue {
   readonly number: number;
   readonly title: string;
   readonly body: string;
   readonly labelNames: readonly string[];
   readonly url?: string;
+  readonly commentBodies: readonly string[];
+}
+
+interface IssueLocation {
+  readonly repository: string;
+  readonly number: string;
+}
+
+interface UpdateStep {
+  /** Finishes "gh could not ...", for the failure message. */
+  readonly doing: string;
+  readonly arguments: readonly string[];
 }
 
 type RepositoryReading =
@@ -83,7 +119,7 @@ export function createGithubSource(
         '--limit',
         String(maximumIssuesPerRepository),
         '--json',
-        'number,title,body,labels,url',
+        'number,title,body,labels,url,comments',
       ],
       environmentNames: githubCommandEnvironmentNames,
       timeoutMilliseconds,
@@ -146,7 +182,130 @@ export function createGithubSource(
       }
       return { kind: 'read', source: name, workItems };
     },
+
+    async postUpdate(workItem, update) {
+      const location = locateIssue(workItem, configuration.repositories);
+      if (typeof location === 'string') {
+        return { kind: 'failed', reason: location };
+      }
+      for (const step of updateSteps(location, update)) {
+        const result = await runCommand({
+          command: 'gh',
+          arguments: step.arguments,
+          environmentNames: githubCommandEnvironmentNames,
+          timeoutMilliseconds,
+        });
+        const problem = describeStepProblem(result, step, workItem.id);
+        if (problem !== undefined) {
+          return { kind: 'failed', reason: problem };
+        }
+      }
+      return { kind: 'written' };
+    },
   };
+}
+
+/**
+ * tudun writes only where the item came from (S-10). Returns the place to
+ * write, or the reason there is none.
+ */
+function locateIssue(workItem: WorkItem, repositories: readonly string[]): IssueLocation | string {
+  if (workItem.source !== 'github') {
+    return `The item ${workItem.id} came from "${workItem.source}", not from github, so the github source will not write to it.`;
+  }
+  const match = issueIdPattern.exec(workItem.id);
+  const repository = match?.[1];
+  const number = match?.[2];
+  if (repository === undefined || number === undefined) {
+    return `The item id "${workItem.id}" is not written owner/name#number, so tudun cannot tell which issue to update.`;
+  }
+  if (!repositories.includes(repository)) {
+    return `The item ${workItem.id} belongs to ${repository}, which is not in "repositories" in the configuration. tudun writes only to the repositories it reads from.`;
+  }
+  return { repository, number };
+}
+
+/**
+ * The labels come before the comment on purpose. When a later step fails, the
+ * next run repeats the whole update: repeating a label is harmless, while a
+ * repeated comment is a second copy of the question.
+ */
+function updateSteps(location: IssueLocation, update: ItemUpdate): readonly UpdateStep[] {
+  const { repository, number } = location;
+  const createLabels = Object.values(stateLabels).map((label): UpdateStep => ({
+    doing: `create the label "${label}"`,
+    arguments: [
+      'label',
+      'create',
+      label,
+      '--repo',
+      repository,
+      '--force',
+      '--description',
+      stateLabelDescription,
+    ],
+  }));
+  const otherLabels = Object.entries(stateLabels)
+    .filter(([state]) => state !== update.state)
+    .map(([, label]) => label);
+  // SRC-13: the issue text is never edited, so there is no --body on this call.
+  const editLabels: UpdateStep = {
+    doing: 'change the labels',
+    arguments: [
+      'issue',
+      'edit',
+      number,
+      '--repo',
+      repository,
+      '--add-label',
+      stateLabels[update.state],
+      '--remove-label',
+      otherLabels.join(','),
+    ],
+  };
+  if (update.text === undefined) {
+    return [...createLabels, editLabels];
+  }
+  const addComment: UpdateStep = {
+    doing: 'add the comment',
+    arguments: [
+      'issue',
+      'comment',
+      number,
+      '--repo',
+      repository,
+      '--body',
+      `${redactSecrets(update.text)}\n\n${tudunCommentMarker}`,
+    ],
+  };
+  return [...createLabels, editLabels, addComment];
+}
+
+/** Returns what went wrong with a finished step, or undefined when it worked (C-22). */
+function describeStepProblem(
+  result: CommandResult,
+  step: UpdateStep,
+  issueId: string,
+): string | undefined {
+  if (result.kind === 'finished' && result.exitCode === 0) {
+    return undefined;
+  }
+  const subject = `gh could not ${step.doing} for ${issueId}`;
+  if (result.kind === 'notStarted') {
+    return `${subject}: it could not be started. Install GitHub CLI, then run "gh auth login" to sign in.`;
+  }
+  if (result.kind === 'stopped') {
+    return `${subject}: it was stopped, because ${result.reason}. Try again.`;
+  }
+  if (result.kind === 'timedOut') {
+    return `${subject}: it did not answer within ${String(timeoutSeconds)} seconds. Check the network and try again.`;
+  }
+  const line = firstErrorLine(result.stderr);
+  const detail =
+    line === undefined
+      ? `exit code ${String(result.exitCode)}`
+      : `exit code ${String(result.exitCode)}: ${line}`;
+  return `${subject} (${detail}). Check that you may write to the repository and run "gh auth status". tudun repeats the update on its next run.`;
 }
 
 function toWorkItem(issue: Issue, repository: string, markerLabel: string): WorkItem {
@@ -156,7 +315,13 @@ function toWorkItem(issue: Issue, repository: string, markerLabel: string): Work
     source: 'github',
     title: issue.title,
     body: issue.body,
-    labels: issue.labelNames.filter((label) => label.toLowerCase() !== marker),
+    // The item's revision (TRI-7) is computed from labels and comments, so what
+    // tudun set itself must not look like a change made by a person.
+    labels: issue.labelNames.filter((label) => {
+      const lower = label.toLowerCase();
+      return lower !== marker && !lower.startsWith(tudunLabelPrefix);
+    }),
+    comments: issue.commentBodies.filter((body) => !body.includes(tudunCommentMarker)),
     ...(issue.url === undefined ? {} : { url: issue.url }),
     repository,
   };
@@ -218,7 +383,7 @@ function parseIssue(element: unknown): Issue | undefined {
   if (record === undefined) {
     return undefined;
   }
-  const { number, title, body, labels, url } = record;
+  const { number, title, body, labels, url, comments } = record;
   if (typeof number !== 'number' || typeof title !== 'string') {
     return undefined;
   }
@@ -227,6 +392,7 @@ function parseIssue(element: unknown): Issue | undefined {
     title,
     body: typeof body === 'string' ? body : '',
     labelNames: parseLabelNames(labels),
+    commentBodies: parseCommentBodies(comments),
     ...(typeof url === 'string' ? { url } : {}),
   };
 }
@@ -244,4 +410,19 @@ function parseLabelNames(labels: unknown): readonly string[] {
     }
   }
   return names;
+}
+
+function parseCommentBodies(comments: unknown): readonly string[] {
+  if (!Array.isArray(comments)) {
+    return [];
+  }
+  const commentEntries: readonly unknown[] = comments;
+  const bodies: string[] = [];
+  for (const comment of commentEntries) {
+    const body = asRecord(comment)?.body;
+    if (typeof body === 'string') {
+      bodies.push(body);
+    }
+  }
+  return bodies;
 }
