@@ -21,7 +21,7 @@
 
 Coding agents are good at writing code and bad at knowing when a ticket is too thin to act on. tudun puts a process around them: a ticket has to pass a quality check before any agent sees it, a second model reviews what the first one wrote, your own tests and scanners have to pass, and a person approves every pull request. Who approved, who refused and why are written down.
 
-> **Status:** early. The first milestone is built: tudun reads its configuration, lists the work items you marked in an Obsidian vault and in GitHub issues, and sets up the standards files. It does not start an agent yet, and there is no release. See [ROADMAP.md](ROADMAP.md).
+> **Status:** early. Two milestones are built: tudun reads its configuration, lists the work items you marked in an Obsidian vault and in GitHub issues, sets up the standards files, and triages each item against your ticket template, asking at the item for what is missing. Triage uses no model yet. tudun does not start an agent yet, and there is no release. See [ROADMAP.md](ROADMAP.md).
 
 ## Try what is built
 
@@ -37,6 +37,8 @@ Then, in the root of a repository of your own:
 ```
 node /path/to/tudun/dist/cli.js init            # writes the standards skeleton, overwrites nothing
 node /path/to/tudun/dist/cli.js run --dry-run   # lists what it would pick up, writes nothing
+node /path/to/tudun/dist/cli.js triage --dry-run   # says which items are ready, writes nothing
+node /path/to/tudun/dist/cli.js triage          # asks at each thin item for what is missing
 ```
 
 Name a source in `.tudun/config.yml` first; [docs/configuration.md](docs/configuration.md) shows how. With an Obsidian vault holding five tasks, two of them marked `#tudun`, the dry run prints:
@@ -54,6 +56,23 @@ Incomplete, would be left alone (1):
     Health endpoint
     It names no target repository. Name one on the work item, or set `default_repository` in .tudun/config.yml.
 ```
+
+`tudun triage` on a vault with one thin task and one complete task prints:
+
+```
+Triage of 2 work items:
+  obsidian  a.md#18ce3228
+    login is slow, fix it
+    needs information: Goal, Acceptance criteria, Scope, Affected area
+    risk: normal
+  obsidian  a.md#4650bda5
+    Add index
+    ready
+    risk: high
+      It names the path db/migrations/005_orders_index.sql, which matches **/migrations/**.
+```
+
+and writes its questions beneath the thin task in the note. A second run changes nothing until the task is edited.
 
 ## Contents
 

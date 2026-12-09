@@ -24,22 +24,25 @@ Sources only read in this milestone. Writing a comment back and changing an item
 
 Done when: a dry run against a test vault and a test repository lists the same items a person would.
 
-## M2: triage
+## M2: triage (done)
 
-- Quality score against the ticket template: goal, acceptance criteria, scope, affected area.
-- A thin ticket gets a question written back to its source and is left alone until answered.
-- Risk class from the paths a ticket is likely to touch.
+- `tudun triage` checks each work item against the ticket template: goal, acceptance criteria, scope, affected area, target repository.
+- A thin ticket gets its questions written back to its source and is left alone until its text changes.
+- Risk class from the paths a ticket names and the labels it carries.
 
-Done when: a fixed set of good and bad tickets is sorted the same way on every run of the deterministic checks, and the model-scored part is reported with its agreement rate.
+The checks in this milestone use no model. The model's judgement of whether the content is enough, and its agreement rate, moved to M3, where the runner it needs is built ([ADR 0006](docs/adr/0006-triage-checks-structure-before-any-model.md)).
+
+Done when: a fixed set of good and bad tickets is sorted the same way on every run of the deterministic checks.
 
 ## M3: runners and isolation
 
 - Runner interface, with Claude Code, Codex and GitHub Copilot behind it.
+- The triage role judges whether a structurally complete ticket says enough (TRI-4), and can find it out of scope.
 - One git worktree per work item.
 - Budgets: time, rounds and cost per item. Over budget means stop and report.
 - Plan first: the plan is posted to the source, and waits for approval when the setting or the risk class says so.
 
-Done when: the same ticket can be built by each runner without touching the main checkout, and a run that hits its budget stops cleanly.
+Done when: the same ticket can be built by each runner without touching the main checkout, and a run that hits its budget stops cleanly. The triage role's verdicts on a fixed set of good and bad tickets are reported with their agreement rate.
 
 ## M4: gates, review and hand-over
 

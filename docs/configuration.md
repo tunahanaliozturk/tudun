@@ -42,6 +42,8 @@ plan_approval: risky
 | `roles.<role>.model` | The model that tool is asked to use. | the tool's own default |
 | `output` | `pr` opens a pull request; `notify` only tells you the work is ready. Used from M4. | `pr` |
 | `plan_approval` | When a plan waits for a person: `always`, `risky` or `never`. Used from M3. | `always` |
+| `risk.high_paths` | Glob patterns. A work item that names a matching path is high risk. Giving the list replaces the default. | `**/auth/**`, `**/payments/**`, `**/migrations/**`, `.github/**` |
+| `risk.high_labels` | Labels that make a work item high risk, compared without regard to case. | none |
 | `standards.index` | The index agents read first. | `AGENTS.md` |
 | `standards.architecture` | Structure and boundaries. | `docs/architecture.md` |
 | `standards.decisions` | The directory of decision records. | `docs/adr` |
@@ -66,3 +68,17 @@ With no source configured, tudun reads nothing. It never takes work from a place
 The indented lines beneath the task are its body. A task with no indented lines and a link, such as `- [ ] #tudun [[Login redirect]]`, takes its body from that note. `[repository:: owner/name]` names the target repository; without it, `default_repository` is used. Checked tasks are finished work and are not read.
 
 **GitHub.** An open issue carrying the label. The work lands in the repository the issue is in.
+
+## What a work item must say
+
+`tudun triage` checks each item against `.tudun/ticket-template.md`, which `tudun init` writes and you may edit. Every `## ` heading in that file is a part the item must have. A part counts as present when the item has a heading with that name, or a line starting `Name:`, with something beneath or beside it:
+
+```markdown
+- [ ] #tudun Fix the login redirect
+    Goal: land on the page the user asked for after signing in.
+    Acceptance criteria: signing in from /orders ends on /orders.
+    Scope: the redirect only, not the sign-in form.
+    Affected area: the session part of the web app.
+```
+
+For a missing part tudun writes a question at the item, with the template's text for that part and its `Example:` line. It asks once and looks again when the item's text changes. What it asked is remembered in `.tudun/state/`, which is local to your checkout and ignores itself in git.

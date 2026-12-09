@@ -9,6 +9,8 @@ A decision record is a short note written when a choice is made that would be ex
 | [0003](0003-never-merge.md) | tudun never merges | accepted |
 | [0004](0004-node-runs-the-typescript.md) | Node runs the TypeScript, tests included | accepted |
 | [0005](0005-github-through-its-own-command-line-tool.md) | GitHub is reached through its own command-line tool | accepted |
+| [0006](0006-triage-checks-structure-before-any-model.md) | Triage checks structure without a model, and the model's judgement arrives with the runners | accepted |
+| [0007](0007-triage-memory-is-a-local-file.md) | What triage asked is remembered in a local file, keyed by what a person wrote | accepted |
 
 ## Writing one
 
