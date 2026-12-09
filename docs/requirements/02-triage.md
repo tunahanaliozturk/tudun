@@ -42,7 +42,7 @@ Deniz edits the issue. On the next run triage passes it.
 
 ## Built so far
 
-M2 builds TRI-1 to TRI-3, TRI-5 to TRI-8 and TRI-10, as `tudun triage`. The verdict comes from structure alone: a part is present when the item has a heading or a `Name:` line for it with something beneath. A missing or malformed target repository is asked for in the same comment. An item is "unchanged" when its title, body, labels and the comments of other people are the same as when tudun last spoke ([ADR 0007](../adr/0007-triage-memory-is-a-local-file.md)). TRI-8 is checked once per run: when a standards file is missing, no item is triaged and nothing is written to any source.
+M2 builds TRI-1 to TRI-3, TRI-5 to TRI-8 and TRI-10, as `tudun triage`. The verdict comes from structure alone: a part is present when the item has a heading or a `Name:` line for it with something beneath. Placeholder text does not count: an HTML comment, `_No response_` from an empty issue form, a quoted line, or the template's own guidance pasted back. A missing or malformed target repository is asked for in the same comment. An item is "unchanged" when its title, body, labels and the comments of other people are the same as when tudun last spoke; an item that changed without changing the verdict or its questions is not written to again ([ADR 0007](../adr/0007-triage-memory-is-a-local-file.md)). TRI-8 is checked once per run: when a standards file is missing, no item is triaged and nothing is written to any source.
 
 The model's judgement (TRI-4), the *out of scope* verdict and the budget (TRI-11) are built in M3 ([ADR 0006](../adr/0006-triage-checks-structure-before-any-model.md)). The ledger record (TRI-9) is built in M5.
 

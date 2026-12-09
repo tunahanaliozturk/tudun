@@ -12,6 +12,8 @@ export interface RememberedVerdict {
   /** The item's revision when the verdict was written to its source. */
   readonly revision: string;
   readonly verdict: Verdict['kind'];
+  /** What tudun said: the verdict and the parts it asked for. Saying the same thing again helps nobody. */
+  readonly said: string;
 }
 
 export type TriageMemory = ReadonlyMap<string, RememberedVerdict>;
@@ -25,6 +27,12 @@ export type TriageOutcome =
       readonly verdict: Verdict;
       readonly risk: RiskAssessment;
       readonly revision: string;
+      readonly said: string;
+      /**
+       * The item changed, and the verdict and its questions did not: a label
+       * was added, someone commented. Nothing is written a second time (TRI-7).
+       */
+      readonly alreadySaid: boolean;
     };
 
 /** The key an item is remembered under. Ids are only unique within their source. */
@@ -71,7 +79,27 @@ function triageWorkItem(
   ];
   const verdict: Verdict =
     questions.length === 0 ? { kind: 'ready' } : { kind: 'needsInformation', questions };
-  return { kind: 'judged', workItem, verdict, risk: assessRisk(workItem, riskRules), revision };
+  const said = summaryOf(verdict);
+  return {
+    kind: 'judged',
+    workItem,
+    verdict,
+    risk: assessRisk(workItem, riskRules),
+    revision,
+    said,
+    alreadySaid: remembered?.said === said,
+  };
+}
+
+function summaryOf(verdict: Verdict): string {
+  switch (verdict.kind) {
+    case 'ready':
+      return 'ready';
+    case 'needsInformation':
+      return JSON.stringify(['needsInformation', ...verdict.questions.map((each) => each.part)]);
+    case 'outOfScope':
+      return JSON.stringify(['outOfScope', verdict.reason]);
+  }
 }
 
 function repositoryQuestion(item: IncompleteWorkItem): Question {

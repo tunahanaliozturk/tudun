@@ -439,27 +439,16 @@ const labelCreateCalls = [
     'tudun: needs information',
     '--repo',
     'acme/shop',
-    '--force',
     '--description',
     'Set by tudun',
   ],
-  [
-    'label',
-    'create',
-    'tudun: ready',
-    '--repo',
-    'acme/shop',
-    '--force',
-    '--description',
-    'Set by tudun',
-  ],
+  ['label', 'create', 'tudun: ready', '--repo', 'acme/shop', '--description', 'Set by tudun'],
   [
     'label',
     'create',
     'tudun: out of scope',
     '--repo',
     'acme/shop',
-    '--force',
     '--description',
     'Set by tudun',
   ],
@@ -676,6 +665,20 @@ describe('createGithubSource postUpdate', () => {
     assert.match(reason, /acme\/shop#42/);
     assert.match(reason, /exit code 1: HTTP 403: Resource not accessible/);
     assert.doesNotMatch(reason, /more detail/);
+  });
+
+  it('goes on when a state label exists already, and leaves that label as it is', async () => {
+    const exists = finished('', 1, 'label with name "tudun: ready" already exists');
+    const gh = fakeGh(exists, exists, exists, finished(''), finished(''));
+
+    const result = await createGithubSource(configuration, gh.runCommand).postUpdate(issue, {
+      state: 'needsInformation',
+      text: 'Question.',
+    });
+
+    assert.deepEqual(result, { kind: 'written' });
+    assert.equal(gh.requests.length, 5);
+    assert.ok(gh.requests.every((request) => !request.arguments.includes('--force')));
   });
 
   it('stops at a failing label edit and writes no comment', async () => {

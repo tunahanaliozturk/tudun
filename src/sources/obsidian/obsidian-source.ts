@@ -13,7 +13,7 @@ import type {
   WorkItem,
 } from '../../core/work-item.ts';
 import { parseTasks, type ObsidianTask } from './parse-tasks.ts';
-import { replaceTudunBlock } from './tudun-block.ts';
+import { removeTudunBlock, replaceTudunBlock } from './tudun-block.ts';
 
 type Attempt<Value> =
   | { readonly kind: 'done'; readonly value: Value }
@@ -221,9 +221,12 @@ async function writeUpdate(
   workItem: WorkItem,
   update: ItemUpdate,
 ): Promise<UpdateResult> {
+  const words = update.text !== undefined && update.text.trim() !== '' ? update.text : undefined;
   // A state with no words has nowhere to show in a note: a note has no labels
-  // and no status, only text. There is nothing to write, and that is not a failure.
-  if (update.text === undefined || update.text.trim() === '') {
+  // and no status, only text. There is nothing to write, and that is not a
+  // failure. The one exception is `ready`: a question left under a task that no
+  // longer needs an answer would be misleading, so that block is taken out.
+  if (words === undefined && update.state !== 'ready') {
     return { kind: 'written' };
   }
   if (workItem.source !== 'obsidian') {
@@ -256,8 +259,73 @@ async function writeUpdate(
     );
   }
 
-  const newText = replaceTudunBlock(text.value, found.task, redactSecrets(update.text));
+  if (words === undefined && found.task.tudunBlock === undefined) {
+    return { kind: 'written' };
+  }
+
+  // The note may have been edited since tudun read it. Ids can shift when a
+  // task is checked off, so an id that still matches may now be another task.
+  const unchanged = await isUnchangedSinceReading(
+    vaultDirectory,
+    configuration.tag,
+    found.task,
+    workItem,
+  );
+  if (unchanged.kind === 'failed') {
+    return unchanged;
+  }
+  if (!unchanged.value) {
+    return failed(
+      `The task ${workItem.id} in the note ${notePath} changed since tudun read it, so tudun wrote nothing. It will look at the task again on its next run.`,
+    );
+  }
+
+  const newText =
+    words === undefined
+      ? removeTudunBlock(text.value, found.task)
+      : replaceTudunBlock(text.value, found.task, redactSecrets(words));
   return replaceNoteFile(note.value, newText);
+}
+
+/** Whether the task in the note still has the title and body tudun read, worked out the way reading does. */
+async function isUnchangedSinceReading(
+  vaultDirectory: string,
+  tag: string,
+  task: ObsidianTask,
+  workItem: WorkItem,
+): Promise<Attempt<boolean>> {
+  const body = await currentBodyOfTask(vaultDirectory, tag, task);
+  if (body.kind === 'failed') {
+    return body;
+  }
+  return { kind: 'done', value: task.title === workItem.title && body.value === workItem.body };
+}
+
+/** Lists the vault only when the body comes from a linked note, which needs the list to be found. */
+async function currentBodyOfTask(
+  vaultDirectory: string,
+  tag: string,
+  task: ObsidianTask,
+): Promise<Attempt<string>> {
+  if (task.body !== '' || task.linkedNote === undefined) {
+    return { kind: 'done', value: task.body };
+  }
+  const listing = await listNotePaths(vaultDirectory, '');
+  if (listing.kind === 'failed') {
+    return {
+      kind: 'failed',
+      reason: `Cannot read the Obsidian vault at ${vaultDirectory}: ${listing.reason}. tudun wrote nothing and will look again on its next run.`,
+    };
+  }
+  return bodyOfTask(
+    {
+      directory: vaultDirectory,
+      notePaths: listing.value.toSorted(),
+      tag,
+      readNote: createCachedNoteReader(vaultDirectory),
+    },
+    task,
+  );
 }
 
 function failed(reason: string): UpdateResult {

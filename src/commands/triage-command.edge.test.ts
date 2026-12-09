@@ -255,43 +255,57 @@ describe('tudun triage', () => {
     assert.match(run.printed.join('\n'), /needs information: Goal, Acceptance criteria, Scope/);
   });
 
-  // SRC-4, SRC-13
-  it('asks on a GitHub issue with a label and one comment, and not again on the next run', async () => {
+  // SRC-4, SRC-13, TRI-7
+  it('asks on a GitHub issue with a label and one comment, and says nothing twice', async () => {
     await prepareRepository('sources:\n  github:\n    repositories: [acme/shop]\n');
-    const issues = JSON.stringify([
-      {
-        number: 12,
-        title: 'login is slow, fix it',
-        body: '',
-        labels: [{ name: 'tudun' }],
-        url: 'https://github.com/acme/shop/issues/12',
-        comments: [],
-      },
-    ]);
-    const answer = (request: CommandRequest): CommandResult => ({
-      kind: 'finished',
-      exitCode: 0,
-      stdout: request.arguments[1] === 'list' ? issues : '',
-      stderr: '',
-    });
-    const firstSession = startSession(answer);
+    // A stand-in for the issue on GitHub: what tudun writes shows up when it is read again.
+    const labels = [{ name: 'tudun' }];
+    const comments: { body: string }[] = [];
+    const answer = (request: CommandRequest): CommandResult => {
+      const [, action] = request.arguments;
+      if (action === 'edit') {
+        labels.push({
+          name: request.arguments[request.arguments.indexOf('--add-label') + 1] ?? '',
+        });
+      }
+      if (action === 'comment') {
+        comments.push({ body: request.arguments.at(-1) ?? '' });
+      }
+      const issue = { number: 12, title: 'login is slow, fix it', body: '', labels, comments };
+      const stdout =
+        action === 'list' ? JSON.stringify([{ ...issue, url: 'https://x.test/12' }]) : '';
+      return { kind: 'finished', exitCode: 0, stdout, stderr: '' };
+    };
+    const actionsOf = (session: Session): (string | undefined)[] =>
+      session.commandsStarted.map((request) => request.arguments[1]);
 
-    const exitCode = await runTudun(['triage'], firstSession.environment);
+    const first = startSession(answer);
+    const exitCode = await runTudun(['triage'], first.environment);
 
     assert.equal(exitCode, 0);
-    const written = firstSession.commandsStarted.map((request) => request.arguments.slice(0, 3));
-    assert.deepEqual(written.at(-2), ['issue', 'edit', '12']);
-    assert.deepEqual(written.at(-1), ['issue', 'comment', '12']);
-    const comment = firstSession.commandsStarted.at(-1)?.arguments.join(' ') ?? '';
-    assert.match(comment, /4 things are missing/);
+    assert.deepEqual(actionsOf(first).slice(-2), ['edit', 'comment']);
+    assert.match(comments[0]?.body ?? '', /4 things are missing/);
+    assert.deepEqual(labels.at(-1), { name: 'tudun: needs information' });
 
-    const secondSession = startSession(answer);
-    await runTudun(['triage'], secondSession.environment);
+    // tudun's own label and comment are on the issue now, and do not count as a change.
+    const second = startSession(answer);
+    await runTudun(['triage'], second.environment);
+    assert.deepEqual(actionsOf(second), ['list']);
+    assert.match(second.printed.join('\n'), /unchanged since tudun said so/);
 
-    assert.deepEqual(
-      secondSession.commandsStarted.map((request) => request.arguments.slice(0, 2)),
-      [['issue', 'list']],
-    );
+    // Someone else comments and adds a label. The questions are the same, so they are not repeated.
+    comments.push({ body: '+1, this hits us too' });
+    labels.push({ name: 'bug' });
+    const third = startSession(answer);
+    await runTudun(['triage'], third.environment);
+    assert.deepEqual(actionsOf(third), ['list']);
+    assert.match(third.printed.join('\n'), /tudun has said this already/);
+    assert.equal(comments.length, 2);
+
+    // And that change is remembered: the next run is quiet again.
+    const fourth = startSession(answer);
+    await runTudun(['triage'], fourth.environment);
+    assert.match(fourth.printed.join('\n'), /unchanged since tudun said so/);
   });
 
   // ALL-3

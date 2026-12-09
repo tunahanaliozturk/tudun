@@ -209,6 +209,15 @@ describe('parseTasks', () => {
     assert.ok(performance.now() - started < 5000);
   });
 
+  it('reads a long run of text after an unclosed link quickly', () => {
+    const started = performance.now();
+
+    const [task] = parseTasks(`- [ ] #tudun [[${'a'.repeat(200_000)}`, 'tudun');
+
+    assert.equal(task?.linkedNote, undefined);
+    assert.ok(performance.now() - started < 5000);
+  });
+
   // SRC-11, TRI-7
   it('leaves the block tudun wrote out of the body', () => {
     const note = [
@@ -217,6 +226,7 @@ describe('parseTasks', () => {
       '    > **tudun:** This is not ready to build yet. 1 thing is missing:',
       '    >',
       '    > 1. **Acceptance criteria**: There is no part.',
+      '    > <!-- /tudun -->',
       '- [ ] Next',
     ].join('\n');
 
@@ -232,12 +242,67 @@ describe('parseTasks', () => {
       '    Goal: one.',
       '    > **tudun:** Question.',
       '    > more',
+      '    > <!-- /tudun -->',
       '    Afterwards: two.',
     ].join('\n');
 
     const [task] = parseTasks(note, 'tudun');
 
     assert.equal(task?.body, '> a quote from the ticket\nGoal: one.\nAfterwards: two.');
+  });
+
+  it('keeps a quote the user wrote directly beneath the end marker as body', () => {
+    const note = [
+      '- [ ] #tudun Fix it',
+      '    Goal: one.',
+      '    > **tudun:** Question.',
+      '    >',
+      '    > <!-- /tudun -->',
+      '    > my own quote',
+    ].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.equal(task?.body, 'Goal: one.\n> my own quote');
+    assert.deepEqual(task.tudunBlock, { firstLine: 3, lastLine: 5 });
+    assert.equal(task.bodyEndLine, 6);
+  });
+
+  it('keeps the block of a task and the block of its nested task apart', () => {
+    const note = [
+      '- [ ] #tudun Parent',
+      '    Goal.',
+      '    - [ ] #tudun Child',
+      '        child text',
+      '        > **tudun:** child question',
+      '        > <!-- /tudun -->',
+      '    > **tudun:** parent question',
+      '    > <!-- /tudun -->',
+    ].join('\n');
+
+    const [parent, child] = parseTasks(note, 'tudun');
+
+    assert.deepEqual(parent?.tudunBlock, { firstLine: 7, lastLine: 8 });
+    assert.deepEqual(child?.tudunBlock, { firstLine: 5, lastLine: 6 });
+    assert.equal(parent.body, 'Goal.\n- [ ] #tudun Child\n    child text');
+    assert.equal(child.body, 'child text');
+  });
+
+  it('reads a block from before the end marker existed as the start line and the quote lines at its own indentation', () => {
+    const note = [
+      '- [ ] #tudun Fix it',
+      '    Goal: one.',
+      '    > **tudun:** Old question.',
+      '    >',
+      '    > more',
+      '        > a deeper quote',
+      '    After.',
+    ].join('\n');
+
+    const [task] = parseTasks(note, 'tudun');
+
+    assert.deepEqual(task?.tudunBlock, { firstLine: 3, lastLine: 5 });
+    assert.equal(task.body, 'Goal: one.\n    > a deeper quote\nAfter.');
   });
 
   it('ends the block at the first line that does not start with a quote mark', () => {
@@ -261,12 +326,13 @@ describe('parseTasks', () => {
       '    > **tudun:** Question.',
       '    >',
       '    > 1. Thing',
+      '    > <!-- /tudun -->',
       '- [ ] Next',
     ].join('\n');
 
     const [task] = parseTasks(note, 'tudun');
 
-    assert.deepEqual(task?.tudunBlock, { firstLine: 4, lastLine: 6 });
+    assert.deepEqual(task?.tudunBlock, { firstLine: 4, lastLine: 7 });
   });
 
   it('reports no block when tudun has written none', () => {

@@ -8,6 +8,10 @@ const maximumPathLength = 300;
 const trailingPunctuation = '.:!?';
 // Added to a token so that a folder named without a trailing slash (`src/auth`) matches a pattern for what is inside it.
 const folderEntrySuffix = '/_';
+const linkSeparator = '://';
+// In a GitHub link `/<owner>/<repo>/<kind>/<ref>/<path>`, only the path is a file in the repository.
+const repositoryFileKinds = new Set(['blob', 'tree', 'raw', 'blame', 'edit']);
+const segmentsBeforeRepositoryPath = 4;
 
 /**
  * Decides whether a work item is high risk (PLN-8) and says why (PLN-9). It is
@@ -72,9 +76,6 @@ function findPaths(text: string): string[] {
 }
 
 function looksLikePath(token: string): boolean {
-  if (token.includes('://')) {
-    return false;
-  }
   return token.includes('/') || token.includes('\\') || endsInFileExtension(token);
 }
 
@@ -87,8 +88,31 @@ function endsInFileExtension(token: string): boolean {
   );
 }
 
+/**
+ * A link is read as its path: no scheme, host, query or fragment, and for a
+ * GitHub file link no owner, repository or branch either, so a link to
+ * `.../blob/main/src/auth/login.ts` is judged as `src/auth/login.ts`.
+ */
+function pathOfLink(link: string): string {
+  const afterScheme = link.slice(link.indexOf(linkSeparator) + linkSeparator.length);
+  const firstSlash = afterScheme.indexOf('/');
+  if (firstSlash < 0) {
+    return '';
+  }
+  const withoutHost = afterScheme.slice(firstSlash + 1);
+  const end = [withoutHost.indexOf('?'), withoutHost.indexOf('#')]
+    .filter((position) => position >= 0)
+    .reduce((first, position) => Math.min(first, position), withoutHost.length);
+  const path = withoutHost.slice(0, end);
+
+  const segments = path.split('/');
+  const isRepositoryFile =
+    segments.length > segmentsBeforeRepositoryPath && repositoryFileKinds.has(segments[2] ?? '');
+  return isRepositoryFile ? segments.slice(segmentsBeforeRepositoryPath).join('/') : path;
+}
+
 function cleanPath(token: string): string {
-  let path = token.replaceAll('\\', '/');
+  let path = (token.includes(linkSeparator) ? pathOfLink(token) : token).replaceAll('\\', '/');
   if (path.startsWith('./')) {
     path = path.slice(2);
   }
@@ -99,12 +123,30 @@ function cleanPath(token: string): string {
   return path.slice(0, end);
 }
 
+/**
+ * Compares without regard to case and without a leading slash, so
+ * `/.github/ci.yml` matches `.github/**`. The reason still shows the path and
+ * the pattern as written.
+ */
 function matchesPattern(path: string, pattern: string): boolean {
+  const comparable = withoutLeadingSlashes(path).toLowerCase();
+  const comparablePattern = pattern.toLowerCase();
   try {
-    return matchesGlob(path, pattern) || matchesGlob(`${path}${folderEntrySuffix}`, pattern);
+    return (
+      matchesGlob(comparable, comparablePattern) ||
+      matchesGlob(`${comparable}${folderEntrySuffix}`, comparablePattern)
+    );
   } catch {
     // The configuration reader rejects a pattern matchesGlob cannot read. This
     // only guards the rule from a configuration built by hand: skip the pattern.
     return false;
   }
+}
+
+function withoutLeadingSlashes(path: string): string {
+  let start = 0;
+  while (path.charAt(start) === '/') {
+    start += 1;
+  }
+  return path.slice(start);
 }

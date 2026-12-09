@@ -8,10 +8,11 @@ tudun must not ask the same question twice, and must look again once the item ch
 
 ## Decision
 
-After a verdict is written to a source, tudun stores the item's *revision* and the verdict in `.tudun/state/triage.json` in the target repository. The revision is a SHA-256 digest of the title, the body, the labels and the comments, with everything tudun wrote itself left out by the source: its quote block in an Obsidian note, its `tudun:` labels and its marked comments on a GitHub issue. On the next run an item whose revision equals the stored one is left alone. The directory ignores itself in git, and the file is written whole through a temporary file.
+After a verdict is written to a source, tudun stores the item's *revision* and the verdict in `.tudun/state/triage.json` in the target repository. The revision is a SHA-256 digest of the title, the body, the labels and the comments, with everything tudun wrote itself left out by the source: its quote block in an Obsidian note, its `tudun:` labels and its marked comments on a GitHub issue. On the next run an item whose revision equals the stored one is left alone. An item whose revision changed is checked again; when the verdict and the parts asked for come out the same as what was stored, tudun stores the new revision and writes nothing, because a second copy of the same questions helps nobody. The directory ignores itself in git, and the file is written whole through a temporary file.
 
 ## Why
 
+- A new label or a bystander's comment changes the revision without answering anything. Comparing what would be said with what was said keeps the item quiet.
 - One rule for every source: "did a person change anything". A source only has to leave tudun's own writing out when it reads.
 - No extra call to the source to find out what was asked.
 - The verdict is stored only after the write succeeded, so a failed write is tried again on the next run.

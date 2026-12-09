@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -69,12 +70,15 @@ export async function writeTriageMemory(
     };
   }
 
-  const temporary = join(directory, `.${memoryFile}.tmp`);
+  // A new name every time, created exclusively: a link planted under a known name is never followed.
+  const temporary = join(directory, `.triage-${randomBytes(8).toString('hex')}.tmp`);
   try {
     await mkdir(directory, { recursive: true });
     // The memory belongs to this checkout and is not for committing.
-    await writeFile(join(directory, '.gitignore'), '*\n');
-    await writeFile(temporary, `${JSON.stringify(Object.fromEntries(memory), undefined, 2)}\n`);
+    await writeFile(join(directory, '.gitignore'), '*\n', { flag: 'wx' }).catch(ignoreExisting);
+    await writeFile(temporary, `${JSON.stringify(Object.fromEntries(memory), undefined, 2)}\n`, {
+      flag: 'wx',
+    });
     await rename(temporary, target);
     return { kind: 'written' };
   } catch (error) {
@@ -86,11 +90,20 @@ export async function writeTriageMemory(
   }
 }
 
+function ignoreExisting(error: unknown): void {
+  if (errorCode(error) !== 'EEXIST') {
+    throw error;
+  }
+}
+
 function readRemembered(value: unknown): RememberedVerdict | undefined {
   const record = asRecord(value);
   const revision = record?.revision;
   const verdict = verdictKinds.find((kind) => kind === record?.verdict);
-  return typeof revision === 'string' && verdict !== undefined ? { revision, verdict } : undefined;
+  const said = record?.said;
+  return typeof revision === 'string' && typeof said === 'string' && verdict !== undefined
+    ? { revision, verdict, said }
+    : undefined;
 }
 
 function unreadable(detail: string): TriageMemoryReading {

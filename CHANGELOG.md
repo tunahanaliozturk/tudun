@@ -7,7 +7,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 ### Added
 
 - `tudun triage` checks every marked work item against `.tudun/ticket-template.md` without a model and ends in *ready* or *needs information*. For a missing part it writes a question at the item, with an example of a good answer. `--dry-run` reports the same verdicts and writes nothing.
-- tudun asks once. What it asked is remembered in `.tudun/state/`, and an item is looked at again only when a person changes its text, labels or comments.
+- tudun asks once. What it asked is remembered in `.tudun/state/`, and an item is looked at again only when a person changes its text, labels or comments. When that change leaves the questions the same, they are not repeated.
 - Obsidian source writes a `> **tudun:**` quote block beneath the task and replaces it on the next update. GitHub source sets a `tudun:` state label and adds a comment, through `gh`.
 - Risk class per work item, from `risk.high_paths` and `risk.high_labels` in the configuration. The rule that matched is printed.
 - The ticket template has an `Example:` line per part, used in the questions.
